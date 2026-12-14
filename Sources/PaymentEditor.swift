@@ -18,9 +18,10 @@ struct PaymentEditor: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var confirmDelete = false
 
-    init(payment: Payment?, suggestedMonth: Date) {
+    init(payment: Payment?, suggestedMonth: Date, suggestedDate: Date? = nil) {
         self.payment = payment
         let defaultDate: Date = {
+            if let suggestedDate { return suggestedDate.noon }
             if Calendar.current.isDate(suggestedMonth, equalTo: .now, toGranularity: .month) { return Date.now.noon }
             return suggestedMonth.noon
         }()

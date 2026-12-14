@@ -39,6 +39,9 @@ struct RootView: View {
             Tab("Платежи", systemImage: "creditcard.fill") {
                 PaymentsView()
             }
+            Tab("Календарь", systemImage: "calendar") {
+                CalendarView()
+            }
             Tab("Расходы", systemImage: "chart.bar.fill") {
                 ExpensesView()
             }
