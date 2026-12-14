@@ -1,56 +1,97 @@
 import SwiftUI
 
-/// Шапка экрана как в дизайне: месяц (меню) над большим заголовком, справа стеклянная «+»
+let accentBlue = Color(hex: 0x4F8CFF)
+
+/// Шапка экрана: подзаголовок над большим заголовком, справа — переключатель месяцев
 struct ScreenHeader: View {
+    let subtitle: String
     let title: String
     @Binding var month: Date
-    let addLabel: String
-    let onAdd: () -> Void
+
+    private var isCurrent: Bool {
+        Calendar.current.isDate(month, equalTo: .now, toGranularity: .month)
+    }
 
     var body: some View {
-        HStack(alignment: .bottom) {
+        HStack(alignment: .bottom, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Menu {
-                    ForEach(-6...6, id: \.self) { offset in
-                        let m = Date.now.startOfMonth.addingMonths(offset)
-                        Button(m.monthTitle) { withAnimation(.snappy) { month = m } }
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(month.monthTitle)
-                        Image(systemName: "chevron.down")
-                            .font(.caption.weight(.bold))
-                    }
+                Text(subtitle)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
-                }
+                    .contentTransition(.numericText())
                 Text(title)
                     .font(.system(size: 34, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .contentTransition(.opacity)
             }
-            Spacer()
-            Button(action: onAdd) {
-                Image(systemName: "plus")
-                    .font(.system(size: 20, weight: .semibold))
-                    .frame(width: 32, height: 32)
+            Spacer(minLength: 0)
+            if !isCurrent {
+                Button {
+                    withAnimation(.snappy) { month = Date.now.startOfMonth }
+                } label: {
+                    Text("Сегодня")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .frame(height: 44)
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: Capsule())
+                .transition(.scale.combined(with: .opacity))
             }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
-            .accessibilityLabel(addLabel)
+            MonthSwitcher(month: $month)
         }
         .padding(.top, 8)
+        .animation(.snappy, value: isCurrent)
+    }
+}
+
+struct MonthSwitcher: View {
+    @Binding var month: Date
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button {
+                withAnimation(.snappy) { month = month.addingMonths(-1) }
+            } label: {
+                Image(systemName: "chevron.left")
+                    .frame(width: 46, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Предыдущий месяц")
+            Button {
+                withAnimation(.snappy) { month = month.addingMonths(1) }
+            } label: {
+                Image(systemName: "chevron.right")
+                    .frame(width: 46, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Следующий месяц")
+        }
+        .font(.system(size: 16, weight: .semibold))
+        .foregroundStyle(.white)
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: Capsule())
     }
 }
 
 /// Заголовок секции + стеклянная карточка со строками
 struct GlassSection<Content: View>: View {
     let title: String
+    var trailing: String = ""
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(.title3.weight(.semibold))
-                .padding(.leading, 4)
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.title3.weight(.semibold))
+                Spacer()
+                if !trailing.isEmpty {
+                    Text(trailing).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 4)
             VStack(spacing: 0) { content }
                 .padding(.vertical, 4)
                 .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
@@ -73,18 +114,125 @@ struct EmptyCard: View {
     let text: String
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             Image(systemName: symbol)
-                .font(.system(size: 36, weight: .regular))
+                .font(.system(size: 30, weight: .regular))
                 .foregroundStyle(.secondary)
+                .padding(.bottom, 4)
             Text(title).font(.headline)
             Text(text)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
-        .padding(28)
+        .padding(.vertical, 26)
+        .padding(.horizontal, 20)
         .frame(maxWidth: .infinity)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+}
+
+// MARK: - Выбор значков
+
+/// Плитка с подписью; выбранная — с тонкой синей рамкой, подсветкой и галочкой
+struct SelectableTile<Tile: View>: View {
+    let selected: Bool
+    let label: String
+    @ViewBuilder let tile: Tile
+
+    var body: some View {
+        VStack(spacing: 6) {
+            tile
+                .padding(4)
+                .background {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(selected ? accentBlue.opacity(0.2) : Color.clear)
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(selected ? accentBlue : Color.clear, lineWidth: 1.5)
+                }
+                .overlay(alignment: .topTrailing) {
+                    if selected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 17))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, accentBlue)
+                            .background(Circle().fill(Color(hex: 0x15192B)).padding(1))
+                            .offset(x: 6, y: -6)
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
+                .scaleEffect(selected ? 1 : 0.92)
+            Text(label)
+                .font(.caption2.weight(selected ? .semibold : .regular))
+                .foregroundStyle(selected ? Color.white : Color.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(width: 66)
+        }
+        .animation(.snappy, value: selected)
+    }
+}
+
+/// Горизонтальная лента значков внутри Form
+struct IconStrip<Item: Identifiable, Tile: View>: View {
+    let items: [Item]
+    let isSelected: (Item) -> Bool
+    let label: (Item) -> String
+    @ViewBuilder let tile: (Item) -> Tile
+    let onPick: (Item) -> Void
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 4) {
+                    ForEach(items) { item in
+                        Button { onPick(item) } label: {
+                            SelectableTile(selected: isSelected(item), label: label(item)) { tile(item) }
+                        }
+                        .buttonStyle(.plain)
+                        .id(item.id)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 12)
+            }
+            .scrollIndicators(.hidden)
+            .onAppear {
+                if let sel = items.first(where: isSelected) {
+                    proxy.scrollTo(sel.id, anchor: .center)
+                }
+            }
+        }
+        .listRowInsets(EdgeInsets())
+    }
+}
+
+/// Сетка значков внутри Form
+struct PickerGrid<Item: Identifiable, Tile: View>: View {
+    let items: [Item]
+    let isSelected: (Item) -> Bool
+    let label: (Item) -> String
+    @ViewBuilder let tile: (Item) -> Tile
+    let onPick: (Item) -> Void
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 5), spacing: 10) {
+            ForEach(items) { item in
+                Button { onPick(item) } label: {
+                    SelectableTile(selected: isSelected(item), label: label(item)) { tile(item) }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.vertical, 10)
+    }
+}
+
+extension View {
+    /// Полупрозрачный фон строк Form в стиле приложения
+    func glassRows() -> some View {
+        listRowBackground(Color.white.opacity(0.07))
     }
 }

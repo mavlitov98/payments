@@ -42,18 +42,23 @@ struct PaymentEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    HStack(spacing: 14) {
-                        PaymentIcon(icon: icon, image: image, size: 52)
-                        TextField("Например, ипотека", text: $title)
-                            .font(.title3.weight(.semibold))
+                    HStack(spacing: 12) {
+                        PaymentIcon(icon: icon, image: image, size: 34)
+                        TextField("Название, например ипотека", text: $title)
+                            .font(.body.weight(.medium))
                     }
-                    HStack(alignment: .firstTextBaseline) {
+                    HStack(spacing: 6) {
+                        Text("Сумма")
+                        Spacer()
                         TextField("0", text: $amount)
                             .keyboardType(.decimalPad)
-                            .font(.system(size: 34, weight: .bold))
-                        Text("₽").font(.title).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.trailing)
+                            .font(.title3.weight(.semibold))
+                            .monospacedDigit()
+                        Text("₽").font(.title3).foregroundStyle(.secondary)
                     }
                 }
+                .glassRows()
 
                 Section {
                     DatePicker("Дата платежа", selection: $date, displayedComponents: .date)
@@ -68,25 +73,28 @@ struct PaymentEditor: View {
                 } footer: {
                     if remind >= 0 { Text("Уведомление придёт в \(Reminders.hour):00") }
                 }
+                .glassRows()
 
                 Section("Банк") {
-                    PickerGrid(items: Banks.all,
-                               isSelected: { icon == "bank:\($0.id)" },
-                               label: { $0.name },
-                               tile: { BankTile(bank: $0, size: 46) },
-                               onPick: { icon = "bank:\($0.id)" })
+                    IconStrip(items: Banks.all,
+                              isSelected: { icon == "bank:\($0.id)" },
+                              label: { $0.name },
+                              tile: { BankTile(bank: $0, size: 44) },
+                              onPick: { b in withAnimation(.snappy) { icon = "bank:\(b.id)" } })
                 }
+                .glassRows()
 
-                Section("Категория") {
-                    PickerGrid(items: PaymentCategory.allCases,
-                               isSelected: { icon == "cat:\($0.rawValue)" },
-                               label: { $0.title },
-                               tile: { SymbolTile(symbol: $0.symbol, color: $0.color, size: 46) },
-                               onPick: { icon = "cat:\($0.rawValue)" })
+                Section("Или категория") {
+                    IconStrip(items: PaymentCategory.allCases,
+                              isSelected: { icon == "cat:\($0.rawValue)" },
+                              label: { $0.title },
+                              tile: { SymbolTile(symbol: $0.symbol, color: $0.color, size: 44) },
+                              onPick: { c in withAnimation(.snappy) { icon = "cat:\(c.rawValue)" } })
                     PhotosPicker(selection: $photoItem, matching: .images) {
                         Label("Своя картинка из Фото", systemImage: "photo.on.rectangle")
                     }
                 }
+                .glassRows()
 
                 if let payment {
                     Section {
@@ -99,6 +107,7 @@ struct PaymentEditor: View {
                                 }
                             }
                     }
+                    .glassRows()
                 }
             }
             .scrollContentBackground(.hidden)

@@ -4,9 +4,8 @@ import SwiftData
 struct CalendarView: View {
     @Environment(\.modelContext) private var ctx
     @Query(sort: \Payment.dueDate) private var all: [Payment]
-    @State private var month = Date.now.startOfMonth
-    @State private var selected = Calendar.current.startOfDay(for: .now)
-    @State private var showAdd = false
+    @Binding var month: Date
+    @Binding var selected: Date
     @State private var editing: Payment?
 
     private let cal = Calendar.current
@@ -38,8 +37,10 @@ struct CalendarView: View {
         }
         .scrollIndicators(.hidden)
         .background(AppBackground())
-        .sheet(isPresented: $showAdd) {
-            PaymentEditor(payment: nil, suggestedMonth: month, suggestedDate: selected)
+        .onChange(of: month) { _, m in
+            if !cal.isDate(selected, equalTo: m, toGranularity: .month) {
+                selected = cal.isDate(m, equalTo: .now, toGranularity: .month) ? cal.startOfDay(for: .now) : m
+            }
         }
         .sheet(item: $editing) { p in
             PaymentEditor(payment: p, suggestedMonth: month)
@@ -50,50 +51,12 @@ struct CalendarView: View {
 
     private var header: some View {
         let total = inMonth.reduce(0) { $0 + $1.amount }
-        return HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(inMonth.isEmpty ? "Платежей нет"
-                     : "\(inMonth.count) \(ruPayments(inMonth.count)) · \(total.rub)")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                Text(month.monthName)
-                    .font(.system(size: 34, weight: .bold))
-                    .contentTransition(.opacity)
-            }
-            Spacer()
-            HStack(spacing: 0) {
-                Button { shiftMonth(-1) } label: {
-                    Image(systemName: "chevron.left").frame(width: 40, height: 40)
-                }
-                .accessibilityLabel("Предыдущий месяц")
-                Button { shiftMonth(1) } label: {
-                    Image(systemName: "chevron.right").frame(width: 40, height: 40)
-                }
-                .accessibilityLabel("Следующий месяц")
-            }
-            .font(.system(size: 17, weight: .semibold))
-            .buttonStyle(.plain)
-            .padding(.horizontal, 2)
-            .glassEffect(.regular.interactive(), in: Capsule())
-
-            Button { showAdd = true } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 20, weight: .semibold))
-                    .frame(width: 32, height: 32)
-            }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
-            .accessibilityLabel("Добавить платёж")
-        }
-        .padding(.top, 8)
-    }
-
-    private func shiftMonth(_ n: Int) {
-        withAnimation(.snappy) {
-            month = month.addingMonths(n)
-            selected = cal.isDate(month, equalTo: .now, toGranularity: .month)
-                ? cal.startOfDay(for: .now) : month
-        }
+        let year = cal.component(.year, from: month) == cal.component(.year, from: .now)
+            ? "" : " \(cal.component(.year, from: month))"
+        return ScreenHeader(subtitle: inMonth.isEmpty ? "Платежей нет"
+                                : "\(inMonth.count) \(ruPayments(inMonth.count)) · \(total.rub)",
+                            title: month.monthName + year,
+                            month: $month)
     }
 
     // MARK: Сетка
@@ -194,18 +157,7 @@ struct CalendarView: View {
         let rel = delta >= 0 ? selected.dueText : ""
         let sub = [rel, selectedItems.isEmpty ? "" : sum.rub].filter { !$0.isEmpty }.joined(separator: " · ")
 
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(selected.dayWeekdayTitle)
-                    .font(.title3.weight(.semibold))
-                Spacer()
-                Text(sub)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 4)
-
-            VStack(spacing: 0) {
+        return GlassSection(title: selected.dayWeekdayTitle, trailing: sub) {
                 if selectedItems.isEmpty {
                     Text("В этот день платежей нет")
                         .font(.subheadline)
@@ -221,9 +173,6 @@ struct CalendarView: View {
                     .contentShape(Rectangle())
                     .onTapGesture { editing = p }
                 }
-            }
-            .padding(.vertical, 4)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         }
     }
 }

@@ -4,8 +4,7 @@ import SwiftData
 struct ExpensesView: View {
     @Environment(\.modelContext) private var ctx
     @Query(sort: \Expense.date, order: .reverse) private var all: [Expense]
-    @State private var month = Date.now.startOfMonth
-    @State private var showAdd = false
+    @Binding var month: Date
     @State private var editing: Expense?
 
     private var items: [Expense] {
@@ -36,13 +35,13 @@ struct ExpensesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                ScreenHeader(title: "Расходы", month: $month, addLabel: "Добавить расход") { showAdd = true }
+                ScreenHeader(subtitle: month.monthTitle, title: "Расходы", month: $month)
                 summary
 
                 if items.isEmpty {
                     EmptyCard(symbol: "chart.bar",
                               title: "Трат пока нет",
-                              text: "Нажми +, чтобы записать расход")
+                              text: "Нажми + внизу, чтобы записать расход")
                 }
 
                 ForEach(days) { group in
@@ -69,7 +68,6 @@ struct ExpensesView: View {
         }
         .scrollIndicators(.hidden)
         .background(AppBackground())
-        .sheet(isPresented: $showAdd) { ExpenseEditor(expense: nil) }
         .sheet(item: $editing) { ExpenseEditor(expense: $0) }
     }
 
@@ -165,26 +163,37 @@ struct ExpenseEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    HStack(alignment: .firstTextBaseline) {
+                    HStack(spacing: 12) {
+                        SymbolTile(symbol: category.symbol, color: category.color, size: 34)
+                        TextField("Комментарий (необязательно)", text: $note)
+                            .font(.body.weight(.medium))
+                    }
+                    HStack(spacing: 6) {
+                        Text("Сумма")
+                        Spacer()
                         TextField("0", text: $amount)
                             .keyboardType(.decimalPad)
-                            .font(.system(size: 34, weight: .bold))
-                        Text("₽").font(.title).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.trailing)
+                            .font(.title3.weight(.semibold))
+                            .monospacedDigit()
+                        Text("₽").font(.title3).foregroundStyle(.secondary)
                     }
-                    TextField("Комментарий (необязательно)", text: $note)
                 }
+                .glassRows()
 
                 Section("Категория") {
                     PickerGrid(items: ExpenseCategory.allCases,
                                isSelected: { $0 == category },
                                label: { $0.title },
-                               tile: { SymbolTile(symbol: $0.symbol, color: $0.color, size: 46) },
-                               onPick: { category = $0 })
+                               tile: { SymbolTile(symbol: $0.symbol, color: $0.color, size: 44) },
+                               onPick: { c in withAnimation(.snappy) { category = c } })
                 }
+                .glassRows()
 
                 Section {
                     DatePicker("Дата", selection: $date, displayedComponents: [.date, .hourAndMinute])
                 }
+                .glassRows()
 
                 if let expense {
                     Section {
@@ -193,6 +202,7 @@ struct ExpenseEditor: View {
                             dismiss()
                         }
                     }
+                    .glassRows()
                 }
             }
             .scrollContentBackground(.hidden)

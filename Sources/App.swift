@@ -31,20 +31,54 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 }
 
+enum AppTab: Hashable {
+    case payments, calendar, expenses, add
+}
+
 struct RootView: View {
     @Query private var payments: [Payment]
+    @State private var tab: AppTab = .payments
+    @State private var month = Date.now.startOfMonth
+    @State private var selectedDay = Calendar.current.startOfDay(for: .now)
+    @State private var addPayment = false
+    @State private var addPaymentDate: Date?
+    @State private var addExpense = false
 
     var body: some View {
-        TabView {
-            Tab("Платежи", systemImage: "creditcard.fill") {
-                PaymentsView()
+        TabView(selection: $tab) {
+            Tab("Платежи", systemImage: "creditcard.fill", value: AppTab.payments) {
+                PaymentsView(month: $month)
             }
-            Tab("Календарь", systemImage: "calendar") {
-                CalendarView()
+            Tab("Календарь", systemImage: "calendar", value: AppTab.calendar) {
+                CalendarView(month: $month, selected: $selectedDay)
             }
-            Tab("Расходы", systemImage: "chart.bar.fill") {
-                ExpensesView()
+            Tab("Расходы", systemImage: "chart.bar.fill", value: AppTab.expenses) {
+                ExpensesView(month: $month)
             }
+            // Отдельная круглая стеклянная кнопка «+» справа от панели вкладок
+            Tab("Добавить", systemImage: "plus", value: AppTab.add, role: .search) {
+                Color.clear
+            }
+        }
+        .onChange(of: tab) { old, new in
+            guard new == .add else { return }
+            tab = old
+            switch old {
+            case .expenses:
+                addExpense = true
+            case .calendar:
+                addPaymentDate = selectedDay
+                addPayment = true
+            default:
+                addPaymentDate = nil
+                addPayment = true
+            }
+        }
+        .sheet(isPresented: $addPayment) {
+            PaymentEditor(payment: nil, suggestedMonth: month, suggestedDate: addPaymentDate)
+        }
+        .sheet(isPresented: $addExpense) {
+            ExpenseEditor(expense: nil)
         }
         .task {
             await Reminders.requestAuthorization()

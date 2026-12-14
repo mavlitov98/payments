@@ -4,8 +4,7 @@ import SwiftData
 struct PaymentsView: View {
     @Environment(\.modelContext) private var ctx
     @Query(sort: \Payment.dueDate) private var all: [Payment]
-    @State private var month = Date.now.startOfMonth
-    @State private var showAdd = false
+    @Binding var month: Date
     @State private var editing: Payment?
 
     private var isCurrentMonth: Bool {
@@ -26,13 +25,13 @@ struct PaymentsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                ScreenHeader(title: "Платежи", month: $month, addLabel: "Добавить платёж") { showAdd = true }
+                ScreenHeader(subtitle: month.monthTitle, title: "Платежи", month: $month)
                 summary
 
                 if upcoming.isEmpty && paid.isEmpty {
                     EmptyCard(symbol: "creditcard",
                               title: "Платежей нет",
-                              text: "Нажми +, чтобы добавить кредит или платёж")
+                              text: "Нажми + внизу, чтобы добавить кредит или платёж")
                 }
                 if !upcoming.isEmpty {
                     GlassSection(title: "Предстоящие") { rows(upcoming) }
@@ -47,9 +46,6 @@ struct PaymentsView: View {
         }
         .scrollIndicators(.hidden)
         .background(AppBackground())
-        .sheet(isPresented: $showAdd) {
-            PaymentEditor(payment: nil, suggestedMonth: month)
-        }
         .sheet(item: $editing) { p in
             PaymentEditor(payment: p, suggestedMonth: month)
         }

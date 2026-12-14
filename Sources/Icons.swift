@@ -247,39 +247,3 @@ struct AppBackground: View {
         .ignoresSafeArea()
     }
 }
-
-/// Сетка выбора значков внутри Form
-struct PickerGrid<Item: Identifiable, Tile: View>: View {
-    let items: [Item]
-    let isSelected: (Item) -> Bool
-    let label: (Item) -> String
-    let tile: (Item) -> Tile
-    let onPick: (Item) -> Void
-
-    var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 14) {
-            ForEach(items) { item in
-                Button { onPick(item) } label: {
-                    VStack(spacing: 5) {
-                        tile(item)
-                            .overlay {
-                                if isSelected(item) {
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .stroke(Color.white, lineWidth: 2.5)
-                                        .padding(-4)
-                                }
-                            }
-                        Text(label(item))
-                            .font(.caption2)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.vertical, 6)
-    }
-}
