@@ -12,7 +12,7 @@ struct PlatezhiApp: App {
                 .preferredColorScheme(.dark)
                 .environment(\.locale, Locale(identifier: "ru_RU"))
         }
-        .modelContainer(for: [Payment.self, Expense.self])
+        .modelContainer(for: [Payment.self, PaymentRecord.self, Expense.self])
     }
 }
 
@@ -36,7 +36,7 @@ enum AppTab: Hashable {
 }
 
 struct RootView: View {
-    @Query private var payments: [Payment]
+    @Environment(\.modelContext) private var ctx
     @State private var tab: AppTab = .payments
     @State private var month = Date.now.startOfMonth
     @State private var selectedDay = Calendar.current.startOfDay(for: .now)
@@ -81,8 +81,9 @@ struct RootView: View {
             ExpenseEditor(expense: nil)
         }
         .task {
+            PaymentActions.migrateIfNeeded(ctx)
             await Reminders.requestAuthorization()
-            for p in payments where !p.isPaid { Reminders.schedule(p) }
+            Reminders.refresh(ctx)
         }
     }
 }

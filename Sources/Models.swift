@@ -1,36 +1,60 @@
 import Foundation
 import SwiftData
 
+/// Обязательство: разовый платёж или ежемесячный (кредит, ипотека, связь…).
+/// Сами месяцы не хранятся — они считаются из расписания (см. Schedule.swift).
 @Model
 final class Payment {
     var id: UUID = UUID()
     var title: String = ""
     var amount: Double = 0
+    /// Дата первого (или единственного) платежа
     var dueDate: Date = Date()
-    /// День месяца, на который назначен ежемесячный платёж (чтобы 31-е не «съезжало»)
+    /// День месяца для ежемесячного платежа (31 → в коротких месяцах последний день)
     var anchorDay: Int = 1
     var isMonthly: Bool = false
+    /// Дата последнего платежа (окончание кредита); nil — бессрочно
+    var endDate: Date?
     /// За сколько дней напомнить; -1 — не напоминать
     var remindDaysBefore: Int = 1
     /// "bank:<id>", "cat:<id>" или "custom"
     var icon: String = "cat:other"
     @Attribute(.externalStorage) var customImage: Data?
+    var createdAt: Date = Date()
+
+    // Устаревшие поля первой версии — нужны только для миграции
     var paidAt: Date?
     var spawnedNext: Bool = false
 
-    init(title: String, amount: Double, dueDate: Date, isMonthly: Bool,
+    init(title: String, amount: Double, dueDate: Date, isMonthly: Bool, endDate: Date?,
          remindDaysBefore: Int, icon: String, customImage: Data? = nil) {
         self.title = title
         self.amount = amount
         self.dueDate = dueDate.noon
         self.anchorDay = Calendar.current.component(.day, from: dueDate)
         self.isMonthly = isMonthly
+        self.endDate = endDate?.noon
         self.remindDaysBefore = remindDaysBefore
         self.icon = icon
         self.customImage = customImage
     }
+}
 
-    var isPaid: Bool { paidAt != nil }
+/// Отметка «оплачено» за конкретный месяц обязательства
+@Model
+final class PaymentRecord {
+    var id: UUID = UUID()
+    var paymentID: UUID = UUID()
+    /// Месяц в виде yyyymm, например 202612
+    var period: Int = 0
+    var amount: Double = 0
+    var paidAt: Date = Date()
+
+    init(paymentID: UUID, period: Int, amount: Double) {
+        self.paymentID = paymentID
+        self.period = period
+        self.amount = amount
+    }
 }
 
 @Model
@@ -49,31 +73,4 @@ final class Expense {
     }
 
     var category: ExpenseCategory { ExpenseCategory(rawValue: categoryRaw) ?? .other }
-}
-
-enum PaymentActions {
-    static func togglePaid(_ p: Payment, in ctx: ModelContext) {
-        if p.isPaid {
-            p.paidAt = nil
-            Reminders.schedule(p)
-            return
-        }
-        p.paidAt = .now
-        Reminders.cancel(p)
-        if p.isMonthly && !p.spawnedNext {
-            let next = Payment(title: p.title, amount: p.amount,
-                               dueDate: Date.nextMonthly(after: p.dueDate, anchorDay: p.anchorDay),
-                               isMonthly: true, remindDaysBefore: p.remindDaysBefore,
-                               icon: p.icon, customImage: p.customImage)
-            next.anchorDay = p.anchorDay
-            ctx.insert(next)
-            p.spawnedNext = true
-            Reminders.schedule(next)
-        }
-    }
-
-    static func delete(_ p: Payment, in ctx: ModelContext) {
-        Reminders.cancel(p)
-        ctx.delete(p)
-    }
 }

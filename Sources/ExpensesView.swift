@@ -100,11 +100,15 @@ struct ExpensesView: View {
                     ForEach(parts) { part in
                         HStack(spacing: 6) {
                             Circle().fill(part.category.color).frame(width: 8, height: 8)
-                            Text("\(part.category.title) · \(part.sum.rub)")
-                                .font(.footnote)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
+                            Text(part.category.title)
+                                .foregroundStyle(.secondary)
+                            Text(part.sum.rub)
+                                .fontWeight(.semibold)
+                                .monospacedDigit()
                         }
+                        .font(.footnote)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     }
                 }
             }

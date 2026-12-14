@@ -12,6 +12,8 @@ struct PaymentEditor: View {
     @State private var amount: String
     @State private var date: Date
     @State private var monthly: Bool
+    @State private var hasEnd: Bool
+    @State private var endDate: Date
     @State private var remind: Int
     @State private var icon: String
     @State private var image: Data?
@@ -29,13 +31,28 @@ struct PaymentEditor: View {
         _amount = State(initialValue: payment.map { amountText($0.amount) } ?? "")
         _date = State(initialValue: payment?.dueDate ?? defaultDate)
         _monthly = State(initialValue: payment?.isMonthly ?? true)
+        _hasEnd = State(initialValue: payment?.endDate != nil)
+        _endDate = State(initialValue: payment?.endDate
+                         ?? Calendar.current.date(byAdding: .year, value: 1, to: payment?.dueDate ?? defaultDate)
+                         ?? defaultDate)
         _remind = State(initialValue: payment?.remindDaysBefore ?? 1)
         _icon = State(initialValue: payment?.icon ?? "cat:credit")
         _image = State(initialValue: payment?.customImage)
     }
 
+    private var endValid: Bool { !(monthly && hasEnd) || Period.of(endDate) >= Period.of(date) }
+
     private var canSave: Bool {
-        !title.trimmingCharacters(in: .whitespaces).isEmpty && parseAmount(amount) != nil
+        !title.trimmingCharacters(in: .whitespaces).isEmpty && parseAmount(amount) != nil && endValid
+    }
+
+    /// Итог по кредиту: сколько платежей и на какую сумму
+    private var scheduleSummary: String? {
+        guard monthly, hasEnd else { return nil }
+        guard endValid else { return "Последний платёж не может быть раньше первого" }
+        let count = Period.diff(Period.of(date), Period.of(endDate)) + 1
+        let total = (parseAmount(amount) ?? 0) * Double(count)
+        return "Всего \(count) \(ruPayments(count)) на \(total.rub)"
     }
 
     var body: some View {
@@ -61,8 +78,26 @@ struct PaymentEditor: View {
                 .glassRows()
 
                 Section {
-                    DatePicker("Дата платежа", selection: $date, displayedComponents: .date)
-                    Toggle("Каждый месяц", isOn: $monthly)
+                    DatePicker(monthly ? "Первый платёж" : "Дата платежа",
+                               selection: $date, displayedComponents: .date)
+                    Toggle("Каждый месяц", isOn: $monthly.animation(.snappy))
+                    if monthly {
+                        Toggle("Есть дата окончания", isOn: $hasEnd.animation(.snappy))
+                        if hasEnd {
+                            DatePicker("Последний платёж", selection: $endDate,
+                                       in: date..., displayedComponents: .date)
+                        }
+                    }
+                } footer: {
+                    if let scheduleSummary {
+                        Text(scheduleSummary)
+                    } else if monthly {
+                        Text("Платёж повторяется каждый месяц \(Calendar.current.component(.day, from: date))-го числа")
+                    }
+                }
+                .glassRows()
+
+                Section {
                     Picker("Напомнить", selection: $remind) {
                         Text("Не напоминать").tag(-1)
                         Text("В день платежа").tag(0)
@@ -143,22 +178,23 @@ struct PaymentEditor: View {
         guard let value = parseAmount(amount) else { return }
         let name = title.trimmingCharacters(in: .whitespaces)
         let img = icon == "custom" ? image : nil
+        let end: Date? = monthly && hasEnd ? endDate.noon : nil
         if let p = payment {
             p.title = name
             p.amount = value
             p.dueDate = date.noon
             p.anchorDay = Calendar.current.component(.day, from: date)
             p.isMonthly = monthly
+            p.endDate = end
             p.remindDaysBefore = remind
             p.icon = icon
             p.customImage = img
-            Reminders.schedule(p)
         } else {
-            let p = Payment(title: name, amount: value, dueDate: date, isMonthly: monthly,
-                            remindDaysBefore: remind, icon: icon, customImage: img)
-            ctx.insert(p)
-            Reminders.schedule(p)
+            ctx.insert(Payment(title: name, amount: value, dueDate: date, isMonthly: monthly, endDate: end,
+                               remindDaysBefore: remind, icon: icon, customImage: img))
         }
+        try? ctx.save()
+        Reminders.refresh(ctx)
         dismiss()
     }
 }

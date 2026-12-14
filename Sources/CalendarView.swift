@@ -4,6 +4,7 @@ import SwiftData
 struct CalendarView: View {
     @Environment(\.modelContext) private var ctx
     @Query(sort: \Payment.dueDate) private var all: [Payment]
+    @Query private var records: [PaymentRecord]
     @Binding var month: Date
     @Binding var selected: Date
     @State private var editing: Payment?
@@ -11,17 +12,16 @@ struct CalendarView: View {
     private let cal = Calendar.current
     private let weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
 
-    private var inMonth: [Payment] {
-        all.filter { cal.isDate($0.dueDate, equalTo: month, toGranularity: .month) }
-    }
-    private var byDay: [Int: [Payment]] {
-        Dictionary(grouping: inMonth) { cal.component(.day, from: $0.dueDate) }
+    private var ledger: Ledger { Ledger(payments: all, records: records) }
+    private var inMonth: [Occurrence] { ledger.occurrences(in: Period.of(month)) }
+    private var byDay: [Int: [Occurrence]] {
+        Dictionary(grouping: inMonth) { cal.component(.day, from: $0.date) }
     }
     private var daysInMonth: Int { cal.range(of: .day, in: .month, for: month)?.count ?? 30 }
     /// Сколько пустых клеток перед 1-м числом (неделя с понедельника)
     private var leading: Int { (cal.component(.weekday, from: month) + 5) % 7 }
-    private var selectedItems: [Payment] {
-        all.filter { cal.isDate($0.dueDate, inSameDayAs: selected) }
+    private var selectedItems: [Occurrence] {
+        ledger.occurrences(in: Period.of(selected)).filter { cal.isDate($0.date, inSameDayAs: selected) }
     }
 
     var body: some View {
@@ -54,7 +54,7 @@ struct CalendarView: View {
         let year = cal.component(.year, from: month) == cal.component(.year, from: .now)
             ? "" : " \(cal.component(.year, from: month))"
         return ScreenHeader(subtitle: inMonth.isEmpty ? "Платежей нет"
-                                : "\(inMonth.count) \(ruPayments(inMonth.count)) · \(total.rub)",
+                                : "\(inMonth.count) \(ruPayments(inMonth.count)) на \(total.rub)",
                             title: month.monthName + year,
                             month: $month)
     }
@@ -62,7 +62,8 @@ struct CalendarView: View {
     // MARK: Сетка
 
     private var grid: some View {
-        VStack(spacing: 8) {
+        let map = byDay
+        return VStack(spacing: 8) {
             HStack(spacing: 4) {
                 ForEach(Array(weekdays.enumerated()), id: \.offset) { i, w in
                     Text(w)
@@ -76,11 +77,12 @@ struct CalendarView: View {
                     if i < leading {
                         Color.clear.frame(height: 52)
                     } else {
-                        dayCell(i - leading + 1, column: i % 7)
+                        dayCell(i - leading + 1, column: i % 7, items: map[i - leading + 1] ?? [])
                     }
                 }
             }
             HStack(spacing: 14) {
+                legend(overdueRed, "просрочен")
                 legend(.orange, "скоро")
                 legend(Color(hex: 0x7FAEFF), "предстоит")
                 legend(.green, "оплачено")
@@ -102,14 +104,15 @@ struct CalendarView: View {
     }
 
     @ViewBuilder
-    private func dayCell(_ day: Int, column: Int) -> some View {
+    private func dayCell(_ day: Int, column: Int, items: [Occurrence]) -> some View {
         let date = cal.date(byAdding: .day, value: day - 1, to: month) ?? month
-        let items = byDay[day] ?? []
         let sum = items.reduce(0) { $0 + $1.amount }
         let allPaid = !items.isEmpty && items.allSatisfy(\.isPaid)
         let delta = date.daysFromToday
         let soon = !allPaid && !items.isEmpty && delta <= 3
-        let accent: Color = allPaid ? .green : soon ? .orange : Color(hex: 0x7FAEFF)
+        let accent: Color = allPaid ? .green
+            : (!items.isEmpty && delta < 0) ? overdueRed
+            : soon ? .orange : Color(hex: 0x7FAEFF)
         let isSelected = cal.isDate(date, inSameDayAs: selected)
         let isToday = delta == 0
         let numberColor: Color = isSelected ? .white
@@ -153,9 +156,7 @@ struct CalendarView: View {
 
     private var dayList: some View {
         let sum = selectedItems.reduce(0) { $0 + $1.amount }
-        let delta = selected.daysFromToday
-        let rel = delta >= 0 ? selected.dueText : ""
-        let sub = [rel, selectedItems.isEmpty ? "" : sum.rub].filter { !$0.isEmpty }.joined(separator: " · ")
+        let sub = selectedItems.isEmpty ? "" : sum.rub
 
         return GlassSection(title: selected.dayWeekdayTitle, trailing: sub) {
                 if selectedItems.isEmpty {
@@ -165,13 +166,13 @@ struct CalendarView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 18)
                 }
-                ForEach(Array(selectedItems.enumerated()), id: \.element.id) { index, p in
+                ForEach(Array(selectedItems.enumerated()), id: \.element.id) { index, o in
                     if index > 0 { RowDivider() }
-                    PaymentRow(payment: p) {
-                        withAnimation(.snappy) { PaymentActions.togglePaid(p, in: ctx) }
+                    PaymentRow(occurrence: o) {
+                        withAnimation(.snappy) { PaymentActions.togglePaid(o, in: ctx) }
                     }
                     .contentShape(Rectangle())
-                    .onTapGesture { editing = p }
+                    .onTapGesture { editing = o.payment }
                 }
         }
     }

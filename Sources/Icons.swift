@@ -225,11 +225,6 @@ struct PaymentIcon: View {
     }
 }
 
-extension Payment {
-    var bank: Bank? {
-        icon.hasPrefix("bank:") ? Banks.byId(String(icon.dropFirst(5))) : nil
-    }
-}
 
 // MARK: - Фон
 
