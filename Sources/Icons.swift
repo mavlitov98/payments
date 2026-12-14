@@ -44,6 +44,14 @@ enum Banks {
         Bank(id: "renins", name: "Ренессанс", letter: "Р", color: 0x6A2C91),
         Bank(id: "uralsib", name: "Уралсиб", letter: "У", color: 0x1E3C78),
         Bank(id: "mkb", name: "МКБ", letter: "МКБ", color: 0xD2232A),
+        Bank(id: "akbars", name: "Ак Барс", letter: "А", color: 0x00A651),
+        Bank(id: "bspb", name: "Банк «Санкт-Петербург»", letter: "СП", color: 0xE30613),
+        Bank(id: "domrf", name: "ДОМ.РФ", letter: "Д", color: 0x1E2B5C),
+        Bank(id: "rsb", name: "Русский Стандарт", letter: "РС", color: 0x111111),
+        Bank(id: "rncb", name: "РНКБ", letter: "Р", color: 0x0065B3),
+        Bank(id: "tochka", name: "Точка", letter: "Т", color: 0x7B3FE4),
+        Bank(id: "zenit", name: "Зенит", letter: "З", color: 0x00A3A6),
+        Bank(id: "expobank", name: "Экспобанк", letter: "Э", color: 0xC8102E),
     ]
 
     static func byId(_ id: String) -> Bank? { all.first { $0.id == id } }
@@ -237,19 +245,6 @@ struct AppBackground: View {
                 .offset(x: -60, y: 380).opacity(0.45)
         }
         .ignoresSafeArea()
-    }
-}
-
-struct MonthToolbar: ToolbarContent {
-    @Binding var month: Date
-
-    var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .topBarLeading) {
-            Button { month = month.addingMonths(-1) } label: { Image(systemName: "chevron.left") }
-                .accessibilityLabel("Предыдущий месяц")
-            Button { month = month.addingMonths(1) } label: { Image(systemName: "chevron.right") }
-                .accessibilityLabel("Следующий месяц")
-        }
     }
 }
 

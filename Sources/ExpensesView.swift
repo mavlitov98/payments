@@ -34,28 +34,28 @@ struct ExpensesView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section { summary }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                ScreenHeader(title: "Расходы", month: $month, addLabel: "Добавить расход") { showAdd = true }
+                summary
 
                 if items.isEmpty {
-                    Section {
-                        ContentUnavailableView("Трат пока нет",
-                                               systemImage: "chart.bar",
-                                               description: Text("Нажми +, чтобы записать расход"))
-                    }
-                    .listRowBackground(Color.clear)
+                    EmptyCard(symbol: "chart.bar",
+                              title: "Трат пока нет",
+                              text: "Нажми +, чтобы записать расход")
                 }
 
                 ForEach(days) { group in
-                    Section(group.day.dayHeader) {
-                        ForEach(group.list) { e in
-                            Button { editing = e } label: { ExpenseRow(expense: e) }
-                                .buttonStyle(.plain)
-                                .listRowBackground(Rectangle().fill(.ultraThinMaterial))
-                                .swipeActions {
+                    GlassSection(title: group.day.dayHeader) {
+                        ForEach(Array(group.list.enumerated()), id: \.element.id) { index, e in
+                            if index > 0 { RowDivider() }
+                            ExpenseRow(expense: e)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .contentShape(Rectangle())
+                                .onTapGesture { editing = e }
+                                .contextMenu {
+                                    Button { editing = e } label: { Label("Изменить", systemImage: "pencil") }
                                     Button(role: .destructive) {
                                         withAnimation { ctx.delete(e) }
                                     } label: { Label("Удалить", systemImage: "trash") }
@@ -64,26 +64,17 @@ struct ExpensesView: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(AppBackground())
-            .navigationTitle("Расходы")
-            .toolbar {
-                MonthToolbar(month: $month)
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showAdd = true } label: { Image(systemName: "plus") }
-                        .accessibilityLabel("Добавить расход")
-                }
-            }
-            .sheet(isPresented: $showAdd) { ExpenseEditor(expense: nil) }
-            .sheet(item: $editing) { ExpenseEditor(expense: $0) }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 30)
         }
+        .scrollIndicators(.hidden)
+        .background(AppBackground())
+        .sheet(isPresented: $showAdd) { ExpenseEditor(expense: nil) }
+        .sheet(item: $editing) { ExpenseEditor(expense: $0) }
     }
 
     private var summary: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(month.monthTitle)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Потрачено за месяц")
                     .font(.subheadline)

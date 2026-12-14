@@ -23,5 +23,5 @@ sudo apt install usbmuxd libimobiledevice-utils
 
 ## Логотипы банков
 
-Положи PNG-файлы в `Resources/BankLogos/` (имена перечислены в README внутри этой папки) и пересобери приложение. Пока логотипа нет, показывается плитка с буквой.
+В `Resources/BankLogos/` лежат логотипы 28 банков (из github.com/melpnz/rblp). Чтобы добавить банк, положи туда `bank_<id>.png` и добавь строку в `Banks.all` в `Sources/Icons.swift`.
 Для любого платежа можно также выбрать свою картинку из Фото.

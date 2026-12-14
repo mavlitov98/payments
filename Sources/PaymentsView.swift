@@ -24,58 +24,39 @@ struct PaymentsView: View {
     private var paidSum: Double { paid.reduce(0) { $0 + $1.amount } }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    summary
-                }
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                ScreenHeader(title: "Платежи", month: $month, addLabel: "Добавить платёж") { showAdd = true }
+                summary
 
                 if upcoming.isEmpty && paid.isEmpty {
-                    Section {
-                        ContentUnavailableView("Платежей нет",
-                                               systemImage: "creditcard",
-                                               description: Text("Нажми +, чтобы добавить кредит или платёж"))
-                    }
-                    .listRowBackground(Color.clear)
+                    EmptyCard(symbol: "creditcard",
+                              title: "Платежей нет",
+                              text: "Нажми +, чтобы добавить кредит или платёж")
                 }
-
                 if !upcoming.isEmpty {
-                    Section("Предстоящие") {
-                        ForEach(upcoming) { row($0) }
-                    }
+                    GlassSection(title: "Предстоящие") { rows(upcoming) }
                 }
                 if !paid.isEmpty {
-                    Section("Оплачено") {
-                        ForEach(paid) { row($0) }
-                    }
+                    GlassSection(title: "Оплачено") { rows(paid) }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(AppBackground())
-            .navigationTitle("Платежи")
-            .toolbar {
-                MonthToolbar(month: $month)
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showAdd = true } label: { Image(systemName: "plus") }
-                        .accessibilityLabel("Добавить платёж")
-                }
-            }
-            .sheet(isPresented: $showAdd) {
-                PaymentEditor(payment: nil, suggestedMonth: month)
-            }
-            .sheet(item: $editing) { p in
-                PaymentEditor(payment: p, suggestedMonth: month)
-            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 30)
+            .animation(.snappy, value: all.map(\.isPaid))
+        }
+        .scrollIndicators(.hidden)
+        .background(AppBackground())
+        .sheet(isPresented: $showAdd) {
+            PaymentEditor(payment: nil, suggestedMonth: month)
+        }
+        .sheet(item: $editing) { p in
+            PaymentEditor(payment: p, suggestedMonth: month)
         }
     }
 
     private var summary: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(month.monthTitle)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Осталось оплатить")
                     .font(.subheadline)
@@ -106,30 +87,17 @@ struct PaymentsView: View {
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .animation(.snappy, value: paidSum)
     }
 
     @ViewBuilder
-    private func row(_ p: Payment) -> some View {
-        Button { editing = p } label: { PaymentRow(payment: p) }
-            .buttonStyle(.plain)
-            .listRowBackground(Rectangle().fill(.ultraThinMaterial))
-            .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                Button {
-                    withAnimation { PaymentActions.togglePaid(p, in: ctx) }
-                } label: {
-                    Label(p.isPaid ? "Не оплачено" : "Оплачено",
-                          systemImage: p.isPaid ? "arrow.uturn.backward" : "checkmark")
-                }
-                .tint(p.isPaid ? .orange : .green)
+    private func rows(_ items: [Payment]) -> some View {
+        ForEach(Array(items.enumerated()), id: \.element.id) { index, p in
+            if index > 0 { RowDivider() }
+            PaymentRow(payment: p) {
+                withAnimation(.snappy) { PaymentActions.togglePaid(p, in: ctx) }
             }
-            .swipeActions(edge: .trailing) {
-                Button(role: .destructive) {
-                    withAnimation { PaymentActions.delete(p, in: ctx) }
-                } label: {
-                    Label("Удалить", systemImage: "trash")
-                }
-            }
+            .contentShape(Rectangle())
+            .onTapGesture { editing = p }
             .contextMenu {
                 Button {
                     withAnimation { PaymentActions.togglePaid(p, in: ctx) }
@@ -137,17 +105,20 @@ struct PaymentsView: View {
                     Label(p.isPaid ? "Снять отметку" : "Оплачено",
                           systemImage: p.isPaid ? "arrow.uturn.backward" : "checkmark.circle")
                 }
+                Button { editing = p } label: { Label("Изменить", systemImage: "pencil") }
                 Button(role: .destructive) {
-                    PaymentActions.delete(p, in: ctx)
+                    withAnimation { PaymentActions.delete(p, in: ctx) }
                 } label: {
                     Label("Удалить", systemImage: "trash")
                 }
             }
+        }
     }
 }
 
 struct PaymentRow: View {
     let payment: Payment
+    let onToggle: () -> Void
 
     private var urgent: Bool { !payment.isPaid && payment.dueDate.daysFromToday <= 3 }
 
@@ -190,9 +161,27 @@ struct PaymentRow: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+            Button(action: onToggle) {
+                ZStack {
+                    if payment.isPaid {
+                        Circle().fill(Color.green)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white)
+                    } else {
+                        Circle().strokeBorder(.white.opacity(0.4), lineWidth: 2)
+                    }
+                }
+                .frame(width: 28, height: 28)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(payment.isPaid ? "Снять отметку об оплате" : "Отметить оплаченным")
         }
-        .padding(.vertical, 4)
-        .opacity(payment.isPaid ? 0.6 : 1)
-        .contentShape(Rectangle())
+        .padding(.leading, 14)
+        .padding(.trailing, 4)
+        .padding(.vertical, 6)
+        .opacity(payment.isPaid ? 0.65 : 1)
     }
 }
