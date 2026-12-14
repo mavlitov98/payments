@@ -1,0 +1,101 @@
+import Foundation
+
+private let ru = Locale(identifier: "ru_RU")
+
+extension Double {
+    /// 8 900 ₽ / 1 250,50 ₽
+    var rub: String {
+        formatted(.currency(code: "RUB").locale(ru).precision(.fractionLength(0...2)))
+    }
+}
+
+func ruDays(_ n: Int) -> String {
+    let n10 = n % 10, n100 = n % 100
+    if n10 == 1 && n100 != 11 { return "день" }
+    if (2...4).contains(n10) && !(12...14).contains(n100) { return "дня" }
+    return "дней"
+}
+
+/// Парсинг суммы из текстового поля: "8 900,50" → 8900.5
+func parseAmount(_ s: String) -> Double? {
+    let cleaned = s.replacingOccurrences(of: " ", with: "")
+        .replacingOccurrences(of: "\u{00A0}", with: "")
+        .replacingOccurrences(of: ",", with: ".")
+    guard let v = Double(cleaned), v > 0 else { return nil }
+    return v
+}
+
+func amountText(_ v: Double) -> String {
+    v == v.rounded() ? String(Int(v)) : String(format: "%.2f", v).replacingOccurrences(of: ".", with: ",")
+}
+
+extension Date {
+    var noon: Date {
+        Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: self) ?? self
+    }
+
+    var startOfMonth: Date {
+        Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: self)) ?? self
+    }
+
+    func addingMonths(_ n: Int) -> Date {
+        Calendar.current.date(byAdding: .month, value: n, to: self) ?? self
+    }
+
+    static func nextMonthly(after d: Date, anchorDay: Int) -> Date {
+        let cal = Calendar.current
+        let m = d.startOfMonth.addingMonths(1)
+        let days = cal.range(of: .day, in: .month, for: m)?.count ?? 28
+        var c = cal.dateComponents([.year, .month], from: m)
+        c.day = min(anchorDay, days)
+        c.hour = 12
+        return cal.date(from: c) ?? d
+    }
+
+    /// "Декабрь 2026"
+    var monthTitle: String {
+        let f = DateFormatter()
+        f.locale = ru
+        f.dateFormat = "LLLL yyyy"
+        let s = f.string(from: self)
+        return s.prefix(1).uppercased() + s.dropFirst()
+    }
+
+    /// "25 декабря"
+    var dayMonth: String {
+        formatted(.dateTime.day().month(.wide).locale(ru))
+    }
+
+    /// "25 дек"
+    var dayMonthShort: String {
+        let f = DateFormatter()
+        f.locale = ru
+        f.dateFormat = "d MMM"
+        return f.string(from: self).replacingOccurrences(of: ".", with: "")
+    }
+
+    var daysFromToday: Int {
+        let cal = Calendar.current
+        return cal.dateComponents([.day], from: cal.startOfDay(for: .now), to: cal.startOfDay(for: self)).day ?? 0
+    }
+
+    /// "сегодня", "завтра", "через 4 дня", "просрочен на 2 дня"
+    var dueText: String {
+        let d = daysFromToday
+        if d < 0 { return "просрочен на \(-d) \(ruDays(-d))" }
+        if d == 0 { return "сегодня" }
+        if d == 1 { return "завтра" }
+        return "через \(d) \(ruDays(d))"
+    }
+
+    /// Заголовок дня в списке расходов
+    var dayHeader: String {
+        let cal = Calendar.current
+        if cal.isDateInToday(self) { return "Сегодня" }
+        if cal.isDateInYesterday(self) { return "Вчера" }
+        let f = DateFormatter()
+        f.locale = ru
+        f.dateFormat = "d MMMM, EE"
+        return f.string(from: self)
+    }
+}
