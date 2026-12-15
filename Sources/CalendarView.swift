@@ -93,7 +93,7 @@ struct CalendarView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 14)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .card(28)
     }
 
     private func legend(_ color: Color, _ text: String) -> some View {

@@ -81,6 +81,9 @@ struct GlassSection<Content: View>: View {
     let title: String
     var trailing: String = ""
     var trailingColor: Color = .secondary
+    /// Заполненность (0…1) — тонкая полоса под заголовком; nil — без полосы
+    var progress: Double? = nil
+    var progressColor: Color = accentBlue
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -97,9 +100,20 @@ struct GlassSection<Content: View>: View {
                 }
             }
             .padding(.horizontal, 4)
+            if let progress {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(.white.opacity(0.12))
+                        Capsule().fill(progressColor)
+                            .frame(width: geo.size.width * min(max(progress, 0), 1))
+                    }
+                }
+                .frame(height: 4)
+                .padding(.horizontal, 4)
+            }
             VStack(spacing: 0) { content }
                 .padding(.vertical, 4)
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .card(26)
         }
     }
 }
@@ -133,7 +147,7 @@ struct EmptyCard: View {
         .padding(.vertical, 26)
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .card(26)
     }
 }
 
@@ -236,6 +250,24 @@ struct PickerGrid<Item: Identifiable, Tile: View>: View {
 }
 
 extension View {
+    /// Карточка контента: размытие + лёгкая подсветка и тонкая светлая рамка.
+    /// Liquid Glass оставляем только для кнопок и панелей — стекло на стекле даёт артефакты.
+    func card(_ radius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background {
+            shape.fill(.ultraThinMaterial)
+            shape.fill(Color.white.opacity(0.05))
+        }
+        .overlay {
+            shape.strokeBorder(
+                LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.06)],
+                               startPoint: .top, endPoint: .bottom),
+                lineWidth: 0.8)
+        }
+        .clipShape(shape)
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 8)
+    }
+
     /// Полупрозрачный фон строк Form в стиле приложения
     func glassRows() -> some View {
         listRowBackground(Color.white.opacity(0.07))

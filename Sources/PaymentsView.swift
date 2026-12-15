@@ -47,28 +47,25 @@ struct PaymentsView: View {
                         GlassSection(title: "Оплачено") { rows(paid, alloc) }
                     }
                 } else {
-                    let cards = groups.filter { $0.slot != nil }
-                    if !cards.isEmpty {
-                        IncomeCardsRow(groups: cards) { showIncomes = true }
-                    }
                     if !overdue.isEmpty {
                         GlassSection(title: "Просрочено", trailing: "оплатить сейчас",
                                      trailingColor: overdueRed) { rows(overdue, alloc) }
                     }
                     ForEach(groups) { g in
-                        GlassSection(title: g.title, trailing: g.trailing, trailingColor: g.trailingColor) {
+                        GlassSection(title: g.title, trailing: g.trailing, trailingColor: g.trailingColor,
+                                     progress: g.slot == nil ? nil : g.ratio,
+                                     progressColor: g.free < 0 ? overdueRed : accentBlue) {
                             rows(g.items, alloc)
-                            if g.otherSum >= 1 {
-                                RowDivider()
-                                Text("Ещё \(g.otherSum.rubWhole) из этого дохода уходит на платежи соседнего месяца")
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 10)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
                         }
                     }
+                    Button { showIncomes = true } label: {
+                        Label("Настроить доходы", systemImage: "slider.horizontal.3")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color(hex: 0x9DBDFF))
                 }
 
                 if !credits.isEmpty {
@@ -166,7 +163,7 @@ struct SummaryCard: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .card(28)
     }
 }
 
@@ -332,6 +329,8 @@ struct IncomeGroup: Identifiable {
     var ownSum: Double { items.reduce(0) { $0 + $1.amount } }
     var otherSum: Double { slot == nil ? 0 : load - ownSum }
 
+    var ratio: Double { budget > 0 ? load / budget : 1 }
+
     var title: String {
         guard let slot else { return "Без источника" }
         return "\(slot.income.name) \(slot.date.dayMonth)"
@@ -339,7 +338,7 @@ struct IncomeGroup: Identifiable {
     var trailing: String {
         guard slot != nil else { return "нет дохода до срока" }
         if free < 0 { return "не хватает \((-free).rubWhole)" }
-        return "\(load.rubWholeNumber) из \(budget.rubWhole)"
+        return "свободно \(free.rubWhole)"
     }
     var trailingColor: Color { slot != nil && free < 0 ? overdueRed : .secondary }
 
@@ -379,71 +378,6 @@ struct IncomePromptCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-    }
-}
-
-struct IncomeCardsRow: View {
-    let groups: [IncomeGroup]
-    let onTap: () -> Void
-
-    var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 10) {
-                ForEach(groups) { g in
-                    Button(action: onTap) { IncomeCard(group: g) }
-                        .buttonStyle(.plain)
-                        .containerRelativeFrame(.horizontal) { w, _ in
-                            groups.count == 1 ? w : (w - 10) / 2
-                        }
-                }
-            }
-        }
-        .scrollIndicators(.hidden)
-        .scrollClipDisabled()
-    }
-}
-
-struct IncomeCard: View {
-    let group: IncomeGroup
-
-    var body: some View {
-        let slot = group.slot!
-        let ratio = group.budget > 0 ? min(1, group.load / group.budget) : 1
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(slot.income.name)
-                    .font(.footnote.weight(.semibold))
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                Text(slot.date.dayMonthShort)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Text(slot.income.amount.rubWhole)
-                .font(.title3.weight(.bold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.14))
-                    Capsule()
-                        .fill(group.free < 0
-                              ? AnyShapeStyle(overdueRed)
-                              : AnyShapeStyle(LinearGradient(colors: [accentBlue, .green],
-                                                             startPoint: .leading, endPoint: .trailing)))
-                        .frame(width: geo.size.width * ratio)
-                }
-            }
-            .frame(height: 6)
-            Text(group.free < 0 ? "не хватает \((-group.free).rubWhole)" : "свободно \(group.free.rubWhole)")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(group.free < 0 ? overdueRed : Color.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .padding(14)
-        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .card(24)
     }
 }

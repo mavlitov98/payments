@@ -115,7 +115,7 @@ struct ExpensesView: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .card(28)
     }
 }
 
