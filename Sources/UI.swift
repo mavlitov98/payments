@@ -80,15 +80,20 @@ struct MonthSwitcher: View {
 struct GlassSection<Content: View>: View {
     let title: String
     var trailing: String = ""
+    var trailingColor: Color = .secondary
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title).font(.title3.weight(.semibold))
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer()
                 if !trailing.isEmpty {
-                    Text(trailing).font(.footnote).foregroundStyle(.secondary)
+                    Text(trailing)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(trailingColor)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
             }
             .padding(.horizontal, 4)

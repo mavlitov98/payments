@@ -12,7 +12,7 @@ struct PlatezhiApp: App {
                 .preferredColorScheme(.dark)
                 .environment(\.locale, Locale(identifier: "ru_RU"))
         }
-        .modelContainer(for: [Payment.self, PaymentRecord.self, Expense.self])
+        .modelContainer(for: [Payment.self, PaymentRecord.self, Income.self, Expense.self])
     }
 }
 

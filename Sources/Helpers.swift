@@ -9,6 +9,18 @@ extension Double {
     }
 }
 
+extension Double {
+    /// 87 087 ₽ — без копеек
+    var rubWhole: String {
+        formatted(.currency(code: "RUB").locale(ru).precision(.fractionLength(0)))
+    }
+
+    /// 87 087 — без знака рубля
+    var rubWholeNumber: String {
+        formatted(.number.locale(ru).precision(.fractionLength(0)))
+    }
+}
+
 func ruDays(_ n: Int) -> String {
     let n10 = n % 10, n100 = n % 100
     if n10 == 1 && n100 != 11 { return "день" }

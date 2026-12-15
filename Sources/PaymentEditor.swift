@@ -7,6 +7,7 @@ struct PaymentEditor: View {
     @Environment(\.modelContext) private var ctx
 
     let payment: Payment?
+    @Query(sort: \Income.day) private var incomes: [Income]
 
     @State private var title: String
     @State private var amount: String
@@ -15,6 +16,7 @@ struct PaymentEditor: View {
     @State private var hasEnd: Bool
     @State private var endDate: Date
     @State private var remind: Int
+    @State private var pinned: UUID?
     @State private var icon: String
     @State private var image: Data?
     @State private var photoItem: PhotosPickerItem?
@@ -36,6 +38,7 @@ struct PaymentEditor: View {
                          ?? Calendar.current.date(byAdding: .year, value: 1, to: payment?.dueDate ?? defaultDate)
                          ?? defaultDate)
         _remind = State(initialValue: payment?.remindDaysBefore ?? 1)
+        _pinned = State(initialValue: payment?.pinnedIncomeID)
         _icon = State(initialValue: payment?.icon ?? "cat:credit")
         _image = State(initialValue: payment?.customImage)
     }
@@ -109,6 +112,22 @@ struct PaymentEditor: View {
                     if remind >= 0 { Text("Уведомление придёт в \(Reminders.hour):00") }
                 }
                 .glassRows()
+
+                if !incomes.isEmpty {
+                    Section {
+                        Picker("Оплачивать из", selection: $pinned) {
+                            Text("Автоматически").tag(UUID?.none)
+                            ForEach(incomes) { inc in
+                                Text("\(inc.name), \(inc.day)-е число").tag(UUID?.some(inc.id))
+                            }
+                        }
+                    } footer: {
+                        Text(pinned == nil
+                             ? "Приложение само выберет доход так, чтобы везде хватало денег."
+                             : "Платёж всегда оплачивается из этого дохода: из последнего его поступления до срока.")
+                    }
+                    .glassRows()
+                }
 
                 Section("Банк") {
                     IconStrip(items: Banks.all,
@@ -187,11 +206,14 @@ struct PaymentEditor: View {
             p.isMonthly = monthly
             p.endDate = end
             p.remindDaysBefore = remind
+            p.pinnedIncomeID = pinned
             p.icon = icon
             p.customImage = img
         } else {
-            ctx.insert(Payment(title: name, amount: value, dueDate: date, isMonthly: monthly, endDate: end,
-                               remindDaysBefore: remind, icon: icon, customImage: img))
+            let p = Payment(title: name, amount: value, dueDate: date, isMonthly: monthly, endDate: end,
+                            remindDaysBefore: remind, icon: icon, customImage: img)
+            p.pinnedIncomeID = pinned
+            ctx.insert(p)
         }
         try? ctx.save()
         Reminders.refresh(ctx)

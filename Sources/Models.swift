@@ -21,6 +21,8 @@ final class Payment {
     var icon: String = "cat:other"
     @Attribute(.externalStorage) var customImage: Data?
     var createdAt: Date = Date()
+    /// Закреплён за доходом (Income.id); nil — распределять автоматически
+    var pinnedIncomeID: UUID?
 
     // Устаревшие поля первой версии — нужны только для миграции
     var paidAt: Date?
@@ -55,6 +57,37 @@ final class PaymentRecord {
         self.period = period
         self.amount = amount
     }
+}
+
+/// Регулярный доход: аванс, зарплата и т.п.
+@Model
+final class Income {
+    var id: UUID = UUID()
+    var name: String = ""
+    /// Число месяца (31 → последний день короткого месяца)
+    var day: Int = 10
+    var amount: Double = 0
+    /// Сколько оставлять себе с этого дохода, не отдавая на платежи
+    var reserve: Double = 0
+    var createdAt: Date = Date()
+
+    init(name: String, day: Int, amount: Double) {
+        self.name = name
+        self.day = day
+        self.amount = amount
+    }
+
+    /// Дата дохода в месяце p
+    func date(in p: Int) -> Date {
+        let cal = Calendar.current
+        let start = Period.monthStart(p)
+        let days = cal.range(of: .day, in: .month, for: start)?.count ?? 28
+        return cal.date(from: DateComponents(year: p / 100, month: p % 100,
+                                             day: min(max(day, 1), days), hour: 9)) ?? start
+    }
+
+    /// Сколько уходит на платежи
+    var budget: Double { max(0, amount - reserve) }
 }
 
 @Model

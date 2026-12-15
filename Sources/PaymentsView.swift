@@ -5,8 +5,11 @@ struct PaymentsView: View {
     @Environment(\.modelContext) private var ctx
     @Query(sort: \Payment.dueDate) private var payments: [Payment]
     @Query private var records: [PaymentRecord]
+    @Query(sort: \Income.day) private var incomes: [Income]
+    @AppStorage("balanceLoad") private var balance = true
     @Binding var month: Date
     @State private var editing: Payment?
+    @State private var showIncomes = false
 
     var body: some View {
         let ledger = Ledger(payments: payments, records: records)
@@ -18,6 +21,9 @@ struct PaymentsView: View {
         let total = (monthItems + overdue).reduce(0) { $0 + $1.amount }
         let paidSum = paid.reduce(0) { $0 + $1.amount }
         let credits = payments.filter { $0.isMonthly && $0.endDate != nil }
+        let alloc = incomes.isEmpty ? Allocation.empty
+            : Allocator.compute(ledger: ledger, incomes: incomes, period: period, balance: balance)
+        let groups = IncomeGroup.make(monthItems, alloc)
 
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
@@ -29,13 +35,42 @@ struct PaymentsView: View {
                     EmptyCard(symbol: "creditcard",
                               title: "Платежей нет",
                               text: "Нажми + внизу, чтобы добавить кредит или платёж")
+                } else if incomes.isEmpty {
+                    IncomePromptCard { showIncomes = true }
                 }
-                if !upcoming.isEmpty {
-                    GlassSection(title: "Предстоящие") { rows(upcoming) }
+
+                if incomes.isEmpty {
+                    if !upcoming.isEmpty {
+                        GlassSection(title: "Предстоящие") { rows(upcoming, alloc) }
+                    }
+                    if !paid.isEmpty {
+                        GlassSection(title: "Оплачено") { rows(paid, alloc) }
+                    }
+                } else {
+                    let cards = groups.filter { $0.slot != nil }
+                    if !cards.isEmpty {
+                        IncomeCardsRow(groups: cards) { showIncomes = true }
+                    }
+                    if !overdue.isEmpty {
+                        GlassSection(title: "Просрочено", trailing: "оплатить сейчас",
+                                     trailingColor: overdueRed) { rows(overdue, alloc) }
+                    }
+                    ForEach(groups) { g in
+                        GlassSection(title: g.title, trailing: g.trailing, trailingColor: g.trailingColor) {
+                            rows(g.items, alloc)
+                            if g.otherSum >= 1 {
+                                RowDivider()
+                                Text("Ещё \(g.otherSum.rubWhole) из этого дохода уходит на платежи соседнего месяца")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 10)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
                 }
-                if !paid.isEmpty {
-                    GlassSection(title: "Оплачено") { rows(paid) }
-                }
+
                 if !credits.isEmpty {
                     GlassSection(title: "Кредиты") {
                         ForEach(Array(credits.enumerated()), id: \.element.id) { index, p in
@@ -56,13 +91,16 @@ struct PaymentsView: View {
         .sheet(item: $editing) { p in
             PaymentEditor(payment: p, suggestedMonth: month)
         }
+        .sheet(isPresented: $showIncomes) {
+            IncomesEditor()
+        }
     }
 
     @ViewBuilder
-    private func rows(_ items: [Occurrence]) -> some View {
+    private func rows(_ items: [Occurrence], _ alloc: Allocation) -> some View {
         ForEach(Array(items.enumerated()), id: \.element.id) { index, o in
             if index > 0 { RowDivider() }
-            PaymentRow(occurrence: o) {
+            PaymentRow(occurrence: o, early: alloc.isEarly(o)) {
                 withAnimation(.snappy) { PaymentActions.togglePaid(o, in: ctx) }
             }
             .contentShape(Rectangle())
@@ -136,6 +174,7 @@ let overdueRed = Color(hex: 0xFF6B6B)
 
 struct PaymentRow: View {
     let occurrence: Occurrence
+    var early: Bool = false
     let onToggle: () -> Void
 
     private var payment: Payment { occurrence.payment }
@@ -160,6 +199,11 @@ struct PaymentRow: View {
                         .font(.body.weight(.medium))
                         .strikethrough(occurrence.isPaid)
                         .lineLimit(1)
+                    if payment.pinnedIncomeID != nil {
+                        Image(systemName: "pin.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                     if payment.isMonthly {
                         Image(systemName: "repeat")
                             .font(.caption2)
@@ -171,6 +215,15 @@ struct PaymentRow: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                    if early && !occurrence.isPaid {
+                        Text("раньше срока")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(Color(hex: 0x9DBDFF))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(accentBlue.opacity(0.2)))
+                            .fixedSize()
+                    }
                     if let progress = occurrence.progress {
                         Text(progress)
                             .font(.caption2.weight(.semibold))
@@ -263,5 +316,134 @@ struct CreditRow: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
+    }
+}
+
+// MARK: - Группы по доходам
+
+struct IncomeGroup: Identifiable {
+    let id: String
+    let slot: IncomeSlot?
+    let items: [Occurrence]
+    let load: Double
+
+    var budget: Double { slot?.budget ?? 0 }
+    var free: Double { budget - load }
+    var ownSum: Double { items.reduce(0) { $0 + $1.amount } }
+    var otherSum: Double { slot == nil ? 0 : load - ownSum }
+
+    var title: String {
+        guard let slot else { return "Без источника" }
+        return "\(slot.income.name) \(slot.date.dayMonth)"
+    }
+    var trailing: String {
+        guard slot != nil else { return "нет дохода до срока" }
+        if free < 0 { return "не хватает \((-free).rubWhole)" }
+        return "\(load.rubWholeNumber) из \(budget.rubWhole)"
+    }
+    var trailingColor: Color { slot != nil && free < 0 ? overdueRed : .secondary }
+
+    static func make(_ items: [Occurrence], _ alloc: Allocation) -> [IncomeGroup] {
+        guard !alloc.slots.isEmpty else { return [] }
+        let byslot = Dictionary(grouping: items) { alloc.slotIndex(for: $0) ?? -1 }
+        return byslot.keys.sorted().map { k in
+            let list = (byslot[k] ?? []).sorted { $0.date < $1.date }
+            if k < 0 {
+                return IncomeGroup(id: "none", slot: nil, items: list, load: list.reduce(0) { $0 + $1.amount })
+            }
+            return IncomeGroup(id: alloc.slots[k].id, slot: alloc.slots[k], items: list, load: alloc.load[k])
+        }
+    }
+}
+
+struct IncomePromptCard: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                SymbolTile(symbol: "arrow.down.circle.fill", color: .green, size: 42)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Укажи доходы").font(.body.weight(.semibold))
+                    Text("Покажу, что оплачивать с аванса, а что с зарплаты")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(16)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+}
+
+struct IncomeCardsRow: View {
+    let groups: [IncomeGroup]
+    let onTap: () -> Void
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 10) {
+                ForEach(groups) { g in
+                    Button(action: onTap) { IncomeCard(group: g) }
+                        .buttonStyle(.plain)
+                        .containerRelativeFrame(.horizontal) { w, _ in
+                            groups.count == 1 ? w : (w - 10) / 2
+                        }
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
+    }
+}
+
+struct IncomeCard: View {
+    let group: IncomeGroup
+
+    var body: some View {
+        let slot = group.slot!
+        let ratio = group.budget > 0 ? min(1, group.load / group.budget) : 1
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(slot.income.name)
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(slot.date.dayMonthShort)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Text(slot.income.amount.rubWhole)
+                .font(.title3.weight(.bold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.14))
+                    Capsule()
+                        .fill(group.free < 0
+                              ? AnyShapeStyle(overdueRed)
+                              : AnyShapeStyle(LinearGradient(colors: [accentBlue, .green],
+                                                             startPoint: .leading, endPoint: .trailing)))
+                        .frame(width: geo.size.width * ratio)
+                }
+            }
+            .frame(height: 6)
+            Text(group.free < 0 ? "не хватает \((-group.free).rubWhole)" : "свободно \(group.free.rubWhole)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(group.free < 0 ? overdueRed : Color.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(14)
+        .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
