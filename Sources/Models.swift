@@ -23,6 +23,12 @@ final class Payment {
     var createdAt: Date = Date()
     /// Закреплён за доходом (Income.id); nil — распределять автоматически
     var pinnedIncomeID: UUID?
+    /// Процентная ставка по кредиту, % годовых (0 — не указана)
+    var interestRate: Double = 0
+    /// Остаток долга, введённый вручную (из приложения банка)
+    var balanceOverride: Double?
+    /// Сколько платежей было отмечено оплаченными, когда вводили остаток
+    var balanceAtPaidCount: Int = 0
 
     // Устаревшие поля первой версии — нужны только для миграции
     var paidAt: Date?

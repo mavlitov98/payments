@@ -21,8 +21,11 @@ struct PaymentEditor: View {
     @State private var image: Data?
     @State private var photoItem: PhotosPickerItem?
     @State private var confirmDelete = false
+    @State private var rateText: String
+    @State private var balanceText: String
+    private let initialBalanceText: String
 
-    init(payment: Payment?, suggestedMonth: Date, suggestedDate: Date? = nil) {
+    init(payment: Payment?, suggestedMonth: Date, suggestedDate: Date? = nil, asCredit: Bool = false) {
         self.payment = payment
         let defaultDate: Date = {
             if let suggestedDate { return suggestedDate.noon }
@@ -33,7 +36,11 @@ struct PaymentEditor: View {
         _amount = State(initialValue: payment.map { amountText($0.amount) } ?? "")
         _date = State(initialValue: payment?.dueDate ?? defaultDate)
         _monthly = State(initialValue: payment?.isMonthly ?? true)
-        _hasEnd = State(initialValue: payment?.endDate != nil)
+        _hasEnd = State(initialValue: payment.map { $0.endDate != nil } ?? asCredit)
+        _rateText = State(initialValue: payment.flatMap { $0.interestRate > 0 ? amountText($0.interestRate) : nil } ?? "")
+        let bal = payment?.balanceOverride.map { amountText(($0 * 100).rounded() / 100) } ?? ""
+        _balanceText = State(initialValue: bal)
+        initialBalanceText = bal
         _endDate = State(initialValue: payment?.endDate
                          ?? Calendar.current.date(byAdding: .year, value: 1, to: payment?.dueDate ?? defaultDate)
                          ?? defaultDate)
@@ -89,6 +96,30 @@ struct PaymentEditor: View {
                         if hasEnd {
                             DatePicker("Последний платёж", selection: $endDate,
                                        in: date..., displayedComponents: .date)
+                            HStack(spacing: 6) {
+                                Text("Ставка")
+                                Spacer()
+                                TextField("0", text: $rateText)
+                                    .keyboardType(.decimalPad)
+                                    .multilineTextAlignment(.trailing)
+                                    .monospacedDigit()
+                                    .frame(maxWidth: 90)
+                                Text("% годовых").foregroundStyle(.secondary)
+                            }
+                            HStack(spacing: 6) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Остаток долга")
+                                    Text("из приложения банка, необязательно")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                TextField("авто", text: $balanceText)
+                                    .keyboardType(.decimalPad)
+                                    .multilineTextAlignment(.trailing)
+                                    .monospacedDigit()
+                                Text("₽").foregroundStyle(.secondary)
+                            }
                         }
                     }
                 } footer: {
@@ -198,7 +229,20 @@ struct PaymentEditor: View {
         let name = title.trimmingCharacters(in: .whitespaces)
         let img = icon == "custom" ? image : nil
         let end: Date? = monthly && hasEnd ? endDate.noon : nil
+        let rate = end == nil ? 0 : (parseNumber(rateText) ?? 0)
+        let balanceChanged = balanceText != initialBalanceText
+        let manualBalance = end == nil ? nil : parseAmount(balanceText)
         if let p = payment {
+            p.interestRate = rate
+            if end == nil {
+                p.balanceOverride = nil
+            } else if balanceChanged {
+                let id = p.id
+                let paidNow = (try? ctx.fetchCount(FetchDescriptor<PaymentRecord>(
+                    predicate: #Predicate { $0.paymentID == id }))) ?? 0
+                p.balanceOverride = manualBalance
+                p.balanceAtPaidCount = paidNow
+            }
             p.title = name
             p.amount = value
             p.dueDate = date.noon
@@ -213,6 +257,8 @@ struct PaymentEditor: View {
             let p = Payment(title: name, amount: value, dueDate: date, isMonthly: monthly, endDate: end,
                             remindDaysBefore: remind, icon: icon, customImage: img)
             p.pinnedIncomeID = pinned
+            p.interestRate = rate
+            p.balanceOverride = manualBalance
             ctx.insert(p)
         }
         try? ctx.save()

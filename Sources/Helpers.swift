@@ -111,3 +111,38 @@ extension Date {
         return f.string(from: self)
     }
 }
+
+func ruPayments(_ n: Int) -> String {
+    let n10 = n % 10, n100 = n % 100
+    if n10 == 1 && n100 != 11 { return "платёж" }
+    if (2...4).contains(n10) && !(12...14).contains(n100) { return "платежа" }
+    return "платежей"
+}
+
+func ruYears(_ n: Int) -> String {
+    let n10 = n % 10, n100 = n % 100
+    if n10 == 1 && n100 != 11 { return "год" }
+    if (2...4).contains(n10) && !(12...14).contains(n100) { return "года" }
+    return "лет"
+}
+
+/// 51 → "4 года 3 мес.", 12 → "1 год", 7 → "7 мес."
+func termText(_ months: Int) -> String {
+    let y = months / 12, m = months % 12
+    if y == 0 { return "\(m) мес." }
+    if m == 0 { return "\(y) \(ruYears(y))" }
+    return "\(y) \(ruYears(y)) \(m) мес."
+}
+
+/// "12,5" → 12.5; допускает 0
+func parseNumber(_ s: String) -> Double? {
+    let cleaned = s.replacingOccurrences(of: " ", with: "")
+        .replacingOccurrences(of: "\u{00A0}", with: "")
+        .replacingOccurrences(of: ",", with: ".")
+    guard let v = Double(cleaned), v >= 0 else { return nil }
+    return v
+}
+
+func percentText(_ v: Double) -> String {
+    v.formatted(.number.locale(Locale(identifier: "ru_RU")).precision(.fractionLength(0...2))) + "%"
+}

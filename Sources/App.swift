@@ -32,16 +32,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 }
 
 enum AppTab: Hashable {
-    case payments, calendar, expenses, add
+    case payments, credits, expenses, add
 }
 
 struct RootView: View {
     @Environment(\.modelContext) private var ctx
     @State private var tab: AppTab = .payments
     @State private var month = Date.now.startOfMonth
-    @State private var selectedDay = Calendar.current.startOfDay(for: .now)
     @State private var addPayment = false
     @State private var addPaymentDate: Date?
+    @State private var addAsCredit = false
     @State private var addExpense = false
 
     var body: some View {
@@ -49,8 +49,8 @@ struct RootView: View {
             Tab("Платежи", systemImage: "creditcard.fill", value: AppTab.payments) {
                 PaymentsView(month: $month)
             }
-            Tab("Календарь", systemImage: "calendar", value: AppTab.calendar) {
-                CalendarView(month: $month, selected: $selectedDay)
+            Tab("Кредиты", systemImage: "building.columns.fill", value: AppTab.credits) {
+                CreditsView()
             }
             Tab("Расходы", systemImage: "chart.bar.fill", value: AppTab.expenses) {
                 ExpensesView(month: $month)
@@ -66,16 +66,18 @@ struct RootView: View {
             switch old {
             case .expenses:
                 addExpense = true
-            case .calendar:
-                addPaymentDate = selectedDay
+            case .credits:
+                addPaymentDate = nil
+                addAsCredit = true
                 addPayment = true
             default:
                 addPaymentDate = nil
+                addAsCredit = false
                 addPayment = true
             }
         }
         .sheet(isPresented: $addPayment) {
-            PaymentEditor(payment: nil, suggestedMonth: month, suggestedDate: addPaymentDate)
+            PaymentEditor(payment: nil, suggestedMonth: month, suggestedDate: addPaymentDate, asCredit: addAsCredit)
         }
         .sheet(isPresented: $addExpense) {
             ExpenseEditor(expense: nil)

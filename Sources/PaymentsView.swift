@@ -20,7 +20,6 @@ struct PaymentsView: View {
         let paid = monthItems.filter(\.isPaid)
         let total = (monthItems + overdue).reduce(0) { $0 + $1.amount }
         let paidSum = paid.reduce(0) { $0 + $1.amount }
-        let credits = payments.filter { $0.isMonthly && $0.endDate != nil }
         let alloc = incomes.isEmpty ? Allocation.empty
             : Allocator.compute(ledger: ledger, incomes: incomes, period: period, balance: balance)
         let groups = IncomeGroup.make(monthItems, alloc)
@@ -68,16 +67,6 @@ struct PaymentsView: View {
                     .foregroundStyle(Color(hex: 0x9DBDFF))
                 }
 
-                if !credits.isEmpty {
-                    GlassSection(title: "Кредиты") {
-                        ForEach(Array(credits.enumerated()), id: \.element.id) { index, p in
-                            if index > 0 { RowDivider() }
-                            CreditRow(payment: p, paidCount: ledger.paidCount(p))
-                                .contentShape(Rectangle())
-                                .onTapGesture { editing = p }
-                        }
-                    }
-                }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 30)
@@ -266,53 +255,6 @@ struct PaymentRow: View {
         .padding(.trailing, 6)
         .padding(.vertical, 6)
         .opacity(occurrence.isPaid ? 0.65 : 1)
-    }
-}
-
-/// Строка кредита: прогресс выплат и остаток
-struct CreditRow: View {
-    let payment: Payment
-    let paidCount: Int
-
-    var body: some View {
-        let total = payment.totalCount ?? 1
-        let done = min(paidCount, total)
-        let leftCount = total - done
-        let leftSum = Double(leftCount) * payment.amount
-
-        HStack(spacing: 12) {
-            PaymentIcon(icon: payment.icon, image: payment.customImage, size: 42)
-            VStack(alignment: .leading, spacing: 7) {
-                HStack {
-                    Text(payment.title).font(.body.weight(.medium)).lineLimit(1)
-                    Spacer()
-                    Text("\(done) из \(total)")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.12))
-                        Capsule().fill(accentBlue)
-                            .frame(width: geo.size.width * Double(done) / Double(max(total, 1)))
-                    }
-                }
-                .frame(height: 6)
-                HStack {
-                    Text(leftCount == 0 ? "Выплачен" : "Осталось \(leftSum.rub)")
-                        .foregroundStyle(leftCount == 0 ? Color.green : Color.primary)
-                    Spacer()
-                    if leftCount > 0 {
-                        Text("ещё \(leftCount) мес.")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .font(.footnote)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
     }
 }
 
