@@ -118,19 +118,33 @@ enum PaymentCategory: String, CaseIterable, Identifiable {
 // MARK: - Категории расходов
 
 enum ExpenseCategory: String, CaseIterable, Identifiable {
-    case groceries, transport, cafe, health, fun, clothes, home, gifts, other
+    case groceries, cafe, delivery, transport, taxi, fuel, marketplace, clothes, home, electronics, health, beauty, sport, fun, subscriptions, hobby, travel, education, kids, pets, gifts, transfers, other
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .groceries: "Продукты"
-        case .transport: "Транспорт"
         case .cafe: "Кафе"
-        case .health: "Здоровье"
-        case .fun: "Развлечения"
+        case .delivery: "Доставка еды"
+        case .transport: "Транспорт"
+        case .taxi: "Такси"
+        case .fuel: "Бензин"
+        case .marketplace: "Маркетплейсы"
         case .clothes: "Одежда"
         case .home: "Дом"
+        case .electronics: "Техника"
+        case .health: "Здоровье"
+        case .beauty: "Красота"
+        case .sport: "Спорт"
+        case .fun: "Развлечения"
+        case .subscriptions: "Подписки"
+        case .hobby: "Хобби"
+        case .travel: "Путешествия"
+        case .education: "Обучение"
+        case .kids: "Дети"
+        case .pets: "Животные"
         case .gifts: "Подарки"
+        case .transfers: "Переводы"
         case .other: "Другое"
         }
     }
@@ -138,13 +152,27 @@ enum ExpenseCategory: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .groceries: "cart.fill"
-        case .transport: "bus.fill"
         case .cafe: "cup.and.saucer.fill"
-        case .health: "cross.case.fill"
-        case .fun: "theatermasks.fill"
+        case .delivery: "takeoutbag.and.cup.and.straw.fill"
+        case .transport: "bus.fill"
+        case .taxi: "car.side.fill"
+        case .fuel: "fuelpump.fill"
+        case .marketplace: "shippingbox.fill"
         case .clothes: "tshirt.fill"
         case .home: "house.fill"
+        case .electronics: "desktopcomputer"
+        case .health: "cross.case.fill"
+        case .beauty: "sparkles"
+        case .sport: "dumbbell.fill"
+        case .fun: "theatermasks.fill"
+        case .subscriptions: "play.rectangle.fill"
+        case .hobby: "paintpalette.fill"
+        case .travel: "airplane"
+        case .education: "book.fill"
+        case .kids: "figure.and.child.holdinghands"
+        case .pets: "pawprint.fill"
         case .gifts: "gift.fill"
+        case .transfers: "arrow.left.arrow.right"
         case .other: "ellipsis"
         }
     }
@@ -152,13 +180,27 @@ enum ExpenseCategory: String, CaseIterable, Identifiable {
     var color: Color {
         switch self {
         case .groceries: .orange
-        case .transport: .blue
         case .cafe: .purple
-        case .health: .red
-        case .fun: .pink
+        case .delivery: Color(hex: 0xFF7A45)
+        case .transport: .blue
+        case .taxi: Color(hex: 0xFFC83D)
+        case .fuel: Color(hex: 0x4FC3F7)
+        case .marketplace: Color(hex: 0xC86BFA)
         case .clothes: .teal
         case .home: .yellow
+        case .electronics: Color(hex: 0x8E9CFF)
+        case .health: .red
+        case .beauty: Color(hex: 0xFF8DC7)
+        case .sport: Color(hex: 0x5BE07F)
+        case .fun: .pink
+        case .subscriptions: Color(hex: 0xFF5A5F)
+        case .hobby: Color(hex: 0xFFB86B)
+        case .travel: Color(hex: 0x3DD6D0)
+        case .education: Color(hex: 0x7FAEFF)
+        case .kids: Color(hex: 0xFFD166)
+        case .pets: Color(hex: 0xC9A27E)
         case .gifts: .mint
+        case .transfers: Color(hex: 0x9AA4B2)
         case .other: .gray
         }
     }
