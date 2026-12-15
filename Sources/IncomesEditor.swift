@@ -6,10 +6,29 @@ struct IncomesEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var ctx
     @Query(sort: \Income.day) private var incomes: [Income]
-    @AppStorage("balanceLoad") private var balance = true
+    /// true — экран внутри «Настроек» (без своей навигации и кнопки «Готово»)
+    var embedded = false
 
     var body: some View {
-        NavigationStack {
+        if embedded {
+            form
+        } else {
+            NavigationStack {
+                form.toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button {
+                            try? ctx.save()
+                            dismiss()
+                        } label: { Image(systemName: "checkmark") }
+                            .buttonStyle(.glassProminent)
+                            .accessibilityLabel("Готово")
+                    }
+                }
+            }
+        }
+    }
+
+    private var form: some View {
             Form {
                 if incomes.isEmpty {
                     Section {
@@ -42,31 +61,12 @@ struct IncomesEditor: View {
                     }
                 }
                 .glassRows()
-
-                Section {
-                    Toggle("Балансировать нагрузку", isOn: $balance)
-                } footer: {
-                    Text(balance
-                         ? "Платёж оплачивается из последнего дохода до срока. Если дохода не хватает, часть платежей переносится на предыдущий доход (не раньше чем за 3 недели до срока), чтобы везде оставался запас."
-                         : "Каждый платёж оплачивается из последнего дохода до его срока, даже если на этот доход приходится больше, чем он покрывает.")
-                }
-                .glassRows()
             }
             .scrollContentBackground(.hidden)
             .background(AppBackground())
             .navigationTitle("Доходы")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        try? ctx.save()
-                        dismiss()
-                    } label: { Image(systemName: "checkmark") }
-                        .buttonStyle(.glassProminent)
-                        .accessibilityLabel("Готово")
-                }
-            }
-        }
+            .onDisappear { try? ctx.save() }
     }
 }
 

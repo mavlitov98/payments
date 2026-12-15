@@ -16,14 +16,8 @@ struct CreditsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(credits.isEmpty ? "Нет активных" : "\(credits.count) \(ruCredits(credits.count))")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
-                        Text("Кредиты").font(.system(size: 34, weight: .bold))
-                    }
-                    .padding(.top, 8)
-                    .frame(height: 88, alignment: .bottom)
+                    ScreenHeader(subtitle: credits.isEmpty ? "Нет активных" : "\(credits.count) \(ruCredits(credits.count))",
+                                 title: "Кредиты")
 
                     if credits.isEmpty {
                         EmptyCard(symbol: "building.columns",

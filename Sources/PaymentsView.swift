@@ -11,7 +11,6 @@ struct PaymentsView: View {
     @Binding var month: Date
     @State private var editing: Payment?
     @State private var showIncomes = false
-    @Environment(\.openAppearance) private var openAppearance
 
     var body: some View {
         let ledger = Ledger(payments: payments, records: records)
@@ -66,11 +65,6 @@ struct PaymentsView: View {
                             rows(g.items, alloc)
                         }
                     }
-                }
-
-                HStack(spacing: 10) {
-                    SettingsButton(title: "Доходы", symbol: "arrow.down.circle") { showIncomes = true }
-                    SettingsButton(title: "Оформление", symbol: "paintpalette") { openAppearance() }
                 }
 
             }

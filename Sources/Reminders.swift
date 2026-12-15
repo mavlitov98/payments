@@ -3,7 +3,19 @@ import SwiftData
 import UserNotifications
 
 enum Reminders {
-    static let hour = 10
+    static let hourKey = "reminderHour"
+    static let defaultRemindKey = "defaultRemindDays"
+
+    /// Час напоминаний (по умолчанию 10)
+    static var hour: Int {
+        let h = UserDefaults.standard.object(forKey: hourKey) as? Int ?? 10
+        return min(max(h, 0), 23)
+    }
+
+    /// За сколько дней напоминать о новых платежах (по умолчанию за 1 день)
+    static var defaultRemindDays: Int {
+        UserDefaults.standard.object(forKey: defaultRemindKey) as? Int ?? 1
+    }
 
     static func requestAuthorization() async {
         _ = try? await UNUserNotificationCenter.current()

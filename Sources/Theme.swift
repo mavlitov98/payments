@@ -100,11 +100,29 @@ struct AppearanceView: View {
     @AppStorage(AppTheme.iconFollowsKey) private var iconFollows = true
     @AppStorage(AppTheme.iconKey) private var iconRaw = AppTheme.midnight.rawValue
 
+    /// true — экран внутри «Настроек»
+    var embedded = false
+
     private var theme: AppTheme { AppTheme(rawValue: themeRaw) ?? .midnight }
     private var icon: AppTheme { iconFollows ? theme : (AppTheme(rawValue: iconRaw) ?? .midnight) }
 
     var body: some View {
-        NavigationStack {
+        if embedded {
+            content
+        } else {
+            NavigationStack {
+                content.toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button { dismiss() } label: { Image(systemName: "checkmark") }
+                            .buttonStyle(.glassProminent)
+                            .accessibilityLabel("Готово")
+                    }
+                }
+            }
+        }
+    }
+
+    private var content: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     sectionLabel("ТЕМА")
@@ -177,14 +195,6 @@ struct AppearanceView: View {
             .tint(theme.accent)
             .navigationTitle("Оформление")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Image(systemName: "checkmark") }
-                        .buttonStyle(.glassProminent)
-                        .accessibilityLabel("Готово")
-                }
-            }
-        }
     }
 
     private func sectionLabel(_ text: String) -> some View {

@@ -1,52 +1,94 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    /// Открыть экран «Оформление» (показывается поверх всех вкладок)
-    @Entry var openAppearance: () -> Void = {}
+    /// Открыть «Настройки» (показываются поверх всех вкладок)
+    @Entry var showAppSettings: () -> Void = {}
 }
 
-/// Шапка экрана: подзаголовок над большим заголовком, справа — переключатель месяцев
+/// Шапка экрана: подзаголовок (для месяца — меню выбора) над большим заголовком,
+/// справа — стрелки месяца (если есть) и шестерёнка настроек
 struct ScreenHeader: View {
     let subtitle: String
     let title: String
-    @Binding var month: Date
-
-    private var isCurrent: Bool {
-        Calendar.current.isDate(month, equalTo: .now, toGranularity: .month)
-    }
+    var month: Binding<Date>? = nil
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 10) {
+        HStack(alignment: .bottom, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(subtitle)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .contentTransition(.numericText())
+                if let month {
+                    MonthMenu(month: month)
+                } else {
+                    Text(subtitle)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
                 Text(title)
                     .font(.system(size: 34, weight: .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                    .contentTransition(.opacity)
             }
             Spacer(minLength: 0)
-            if !isCurrent {
-                Button {
-                    withAnimation(.snappy) { month = Date.now.startOfMonth }
-                } label: {
-                    Text("Сегодня")
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .frame(height: 44)
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: Capsule())
-                .transition(.scale.combined(with: .opacity))
-            }
-            MonthSwitcher(month: $month)
+            if let month { MonthSwitcher(month: month) }
+            SettingsGear()
         }
         .padding(.top, 8)
-        .animation(.snappy, value: isCurrent)
+    }
+}
+
+/// «Январь 2027 ⌄» — меню: вернуться к текущему месяцу или выбрать другой
+struct MonthMenu: View {
+    @Binding var month: Date
+
+    var body: some View {
+        let current = Date.now.startOfMonth
+        Menu {
+            if !Calendar.current.isDate(month, equalTo: current, toGranularity: .month) {
+                Button {
+                    withAnimation(.snappy) { month = current }
+                } label: {
+                    Label("Вернуться к текущему", systemImage: "arrow.uturn.backward")
+                }
+                Divider()
+            }
+            ForEach(-6...6, id: \.self) { offset in
+                let m = current.addingMonths(offset)
+                Button {
+                    withAnimation(.snappy) { month = m }
+                } label: {
+                    if Calendar.current.isDate(m, equalTo: month, toGranularity: .month) {
+                        Label(m.monthTitle, systemImage: "checkmark")
+                    } else {
+                        Text(m.monthTitle)
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(month.monthTitle).contentTransition(.numericText())
+                Image(systemName: "chevron.down").font(.caption.weight(.bold))
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.secondary)
+        }
+        .tint(.secondary)
+    }
+}
+
+/// Шестерёнка: открывает «Настройки»
+struct SettingsGear: View {
+    @Environment(\.showAppSettings) private var showSettings
+
+    var body: some View {
+        Button { showSettings() } label: {
+            Image(systemName: "gearshape")
+                .font(.system(size: 18, weight: .semibold))
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .glassEffect(.regular.interactive(), in: Circle())
+        .accessibilityLabel("Настройки")
     }
 }
 

@@ -43,7 +43,7 @@ struct RootView: View {
     @State private var addPaymentDate: Date?
     @State private var addAsCredit = false
     @State private var addExpense = false
-    @State private var showAppearance = false
+    @State private var showSettings = false
     @State private var addDebt = false
     @AppStorage(AppTheme.storageKey) private var themeRaw = AppTheme.midnight.rawValue
 
@@ -69,7 +69,7 @@ struct RootView: View {
         // Смена темы пересоздаёт вкладки, чтобы все экраны перекрасились
         .id(themeRaw)
         .tint(AppTheme.current.accent)
-        .environment(\.openAppearance, { showAppearance = true })
+        .environment(\.showAppSettings, { showSettings = true })
         .onChange(of: tab) { old, new in
             guard new == .add else { return }
             tab = old
@@ -97,8 +97,8 @@ struct RootView: View {
         .sheet(isPresented: $addDebt) {
             DebtEntryEditor(person: nil, gave: true, entry: nil)
         }
-        .sheet(isPresented: $showAppearance) {
-            AppearanceView()
+        .sheet(isPresented: $showSettings) {
+            SettingsView()
         }
         .task {
             PaymentActions.migrateIfNeeded(ctx)

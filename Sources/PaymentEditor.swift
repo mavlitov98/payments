@@ -44,7 +44,7 @@ struct PaymentEditor: View {
         _endDate = State(initialValue: payment?.endDate
                          ?? Calendar.current.date(byAdding: .year, value: 1, to: payment?.dueDate ?? defaultDate)
                          ?? defaultDate)
-        _remind = State(initialValue: payment?.remindDaysBefore ?? 1)
+        _remind = State(initialValue: payment?.remindDaysBefore ?? Reminders.defaultRemindDays)
         _pinned = State(initialValue: payment?.pinnedIncomeID)
         _icon = State(initialValue: payment?.icon ?? "cat:credit")
         _image = State(initialValue: payment?.customImage)
@@ -140,7 +140,7 @@ struct PaymentEditor: View {
                         Text("За неделю").tag(7)
                     }
                 } footer: {
-                    if remind >= 0 { Text("Уведомление придёт в \(Reminders.hour):00") }
+                    if remind >= 0 { Text("Уведомление придёт в \(Reminders.hour):00. Время меняется в настройках.") }
                 }
                 .glassRows()
 

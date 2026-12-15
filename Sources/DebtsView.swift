@@ -15,9 +15,6 @@ struct DebtsView: View {
     @Query(sort: \DebtEntry.date, order: .reverse) private var entries: [DebtEntry]
     @State private var search = ""
     @State private var showSettled = false
-    @State private var showImporter = false
-    @State private var importMessage: String?
-    @State private var newPerson = false
 
     var body: some View {
         let book = DebtBook(people: people, entries: entries)
@@ -31,14 +28,8 @@ struct DebtsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(people.isEmpty ? "Пока никого" : "\(people.count) в списке")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
-                        Text("Долги").font(.system(size: 34, weight: .bold))
-                    }
-                    .padding(.top, 8)
-                    .frame(height: 88, alignment: .bottom)
+                    ScreenHeader(subtitle: people.isEmpty ? "Пока никого" : "\(people.count) в списке",
+                                 title: "Долги")
 
                     HStack(spacing: 10) {
                         TotalCard(title: "Мне должны", amount: toMeSum, color: tookColor,
@@ -67,7 +58,7 @@ struct DebtsView: View {
                     if people.isEmpty {
                         EmptyCard(symbol: "arrow.left.arrow.right",
                                   title: "Долгов нет",
-                                  text: "Нажми + внизу, чтобы записать, кому дал или у кого взял. Или импортируй записи из «Должка».")
+                                  text: "Нажми + внизу, чтобы записать, кому дал или у кого взял. Импорт из «Должка» — в настройках.")
                     }
                     if !owedToMe.isEmpty {
                         GlassSection(title: "Должны мне") { personRows(owedToMe, book) }
@@ -100,11 +91,6 @@ struct DebtsView: View {
                             }
                         }
                     }
-
-                    HStack(spacing: 10) {
-                        SettingsButton(title: "Добавить", symbol: "person.badge.plus") { newPerson = true }
-                        SettingsButton(title: "Импорт", symbol: "square.and.arrow.down") { showImporter = true }
-                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 30)
@@ -114,17 +100,6 @@ struct DebtsView: View {
             .background(AppBackground())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: DebtPerson.self) { DebtPersonView(person: $0) }
-            .sheet(isPresented: $newPerson) { PersonEditor(person: nil) }
-            .fileImporter(isPresented: $showImporter,
-                          allowedContentTypes: [.commaSeparatedText, .plainText, .text]) { result in
-                importFile(result)
-            }
-            .alert("Импорт из «Должка»", isPresented: Binding(get: { importMessage != nil },
-                                                             set: { if !$0 { importMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(importMessage ?? "")
-            }
         }
     }
 
@@ -140,25 +115,6 @@ struct DebtsView: View {
         }
     }
 
-    private func importFile(_ result: Result<URL, Error>) {
-        switch result {
-        case .failure(let error):
-            importMessage = error.localizedDescription
-        case .success(let url):
-            let access = url.startAccessingSecurityScopedResource()
-            defer { if access { url.stopAccessingSecurityScopedResource() } }
-            do {
-                let data = try Data(contentsOf: url)
-                let r = try DolzhokImport.run(data, in: ctx)
-                var text = "Добавлено записей: \(r.entries), новых людей: \(r.people)."
-                if r.skipped > 0 { text += " Пропущено повторов: \(r.skipped)." }
-                importMessage = text
-                Reminders.refresh(ctx)
-            } catch {
-                importMessage = error.localizedDescription
-            }
-        }
-    }
 }
 
 struct TotalCard: View {
