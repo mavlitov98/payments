@@ -6,6 +6,7 @@ struct PaymentsView: View {
     @Query(sort: \Payment.dueDate) private var payments: [Payment]
     @Query private var records: [PaymentRecord]
     @Query(sort: \Income.day) private var incomes: [Income]
+    @Query private var expenses: [Expense]
     @AppStorage("balanceLoad") private var balance = true
     @Binding var month: Date
     @State private var editing: Payment?
@@ -20,6 +21,10 @@ struct PaymentsView: View {
         let paid = monthItems.filter(\.isPaid)
         let total = (monthItems + overdue).reduce(0) { $0 + $1.amount }
         let paidSum = paid.reduce(0) { $0 + $1.amount }
+        let incomeSum = incomes.reduce(0) { $0 + $1.amount }
+        let spent = expenses
+            .filter { Calendar.current.isDate($0.date, equalTo: month, toGranularity: .month) }
+            .reduce(0) { $0 + $1.amount }
         let alloc = incomes.isEmpty ? Allocation.empty
             : Allocator.compute(ledger: ledger, incomes: incomes, period: period, balance: balance)
         let groups = IncomeGroup.make(monthItems, alloc)
@@ -27,6 +32,9 @@ struct PaymentsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 ScreenHeader(subtitle: month.monthTitle, title: "Платежи", month: $month)
+                if !incomes.isEmpty {
+                    FreeMoneyCard(income: incomeSum, payments: total, spent: spent) { showIncomes = true }
+                }
                 SummaryCard(left: total - paidSum, paid: paidSum, total: total,
                             overdueCount: upcoming.filter { $0.date.daysFromToday < 0 }.count)
 
@@ -106,6 +114,55 @@ struct PaymentsView: View {
                 }
             }
         }
+    }
+}
+
+/// Сколько денег остаётся в месяце после обязательных платежей (и трат)
+struct FreeMoneyCard: View {
+    let income: Double
+    let payments: Double
+    let spent: Double
+    let onTap: () -> Void
+
+    var body: some View {
+        let free = income - payments
+        let afterSpent = free - spent
+        Button(action: onTap) {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(free >= 0 ? "Свободно в этом месяце" : "Не хватает в этом месяце")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text(abs(free).rubWhole)
+                        .font(.system(size: 38, weight: .bold))
+                        .foregroundStyle(free >= 0 ? Color.green : overdueRed)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+                GeometryReader { geo in
+                    HStack(spacing: 2) {
+                        Rectangle().fill(Color.orange)
+                            .frame(width: max(2, geo.size.width * min(1, payments / max(income, 1))))
+                        if free > 0 { Rectangle().fill(Color.green) }
+                    }
+                }
+                .frame(height: 8)
+                .clipShape(Capsule())
+                HStack {
+                    StatCell(label: "Доходы", value: income.rubWhole)
+                    StatCell(label: "Платежи", value: payments.rubWhole, color: .orange)
+                    StatCell(label: "После трат", value: afterSpent.rubWhole,
+                             color: afterSpent >= 0 ? .primary : overdueRed)
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .card(28)
     }
 }
 
