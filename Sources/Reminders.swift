@@ -42,5 +42,23 @@ enum Reminders {
                 center.add(UNNotificationRequest(identifier: o.id, content: content, trigger: trigger))
             }
         }
+
+        // Сроки возврата долгов
+        let people = (try? ctx.fetch(FetchDescriptor<DebtPerson>())) ?? []
+        let debtEntries = (try? ctx.fetch(FetchDescriptor<DebtEntry>())) ?? []
+        let book = DebtBook(people: people, entries: debtEntries)
+        for p in people {
+            let b = book.balance(of: p)
+            guard b != 0, let due = book.due(of: p),
+                  let fire = cal.date(bySettingHour: hour, minute: 0, second: 0, of: due),
+                  fire > Date() else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = b > 0 ? "Срок возврата долга" : "Сегодня вернуть долг"
+            content.body = b > 0 ? "\(p.name): тебе должны \(b.rub)" : "\(p.name): ты должен \((-b).rub)"
+            content.sound = .default
+            let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+            center.add(UNNotificationRequest(identifier: "debt-\(p.id.uuidString)", content: content,
+                                             trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
+        }
     }
 }

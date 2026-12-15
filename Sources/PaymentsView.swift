@@ -11,6 +11,7 @@ struct PaymentsView: View {
     @Binding var month: Date
     @State private var editing: Payment?
     @State private var showIncomes = false
+    @Environment(\.openAppearance) private var openAppearance
 
     var body: some View {
         let ledger = Ledger(payments: payments, records: records)
@@ -65,14 +66,11 @@ struct PaymentsView: View {
                             rows(g.items, alloc)
                         }
                     }
-                    Button { showIncomes = true } label: {
-                        Label("Настроить доходы", systemImage: "slider.horizontal.3")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Color(hex: 0x9DBDFF))
+                }
+
+                HStack(spacing: 10) {
+                    SettingsButton(title: "Доходы", symbol: "arrow.down.circle") { showIncomes = true }
+                    SettingsButton(title: "Оформление", symbol: "paintpalette") { openAppearance() }
                 }
 
             }
@@ -378,5 +376,25 @@ struct IncomePromptCard: View {
         }
         .buttonStyle(.plain)
         .card(24)
+    }
+}
+
+/// Кнопка настроек внизу экрана «Платежи»
+struct SettingsButton: View {
+    let title: String
+    let symbol: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .frame(height: 48)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white.opacity(0.85))
+        .card(18)
     }
 }

@@ -271,15 +271,20 @@ struct PaymentIcon: View {
 // MARK: - Фон
 
 struct AppBackground: View {
+    var theme: AppTheme = .current
+
     var body: some View {
+        let g = theme.glows
         ZStack {
-            Color(hex: 0x0A0E1C)
-            Circle().fill(Color(hex: 0x2D6BFF)).frame(width: 340).blur(radius: 100)
-                .offset(x: -140, y: -320).opacity(0.6)
-            Circle().fill(Color(hex: 0x8B3DFF)).frame(width: 300).blur(radius: 100)
-                .offset(x: 160, y: 20).opacity(0.5)
-            Circle().fill(Color(hex: 0x00B3A4)).frame(width: 280).blur(radius: 100)
-                .offset(x: -60, y: 380).opacity(0.45)
+            theme.background
+            if g.count == 3 {
+                Circle().fill(g[0].color).frame(width: 340).blur(radius: 100)
+                    .offset(x: -140, y: -320).opacity(g[0].opacity)
+                Circle().fill(g[1].color).frame(width: 300).blur(radius: 100)
+                    .offset(x: 160, y: 20).opacity(g[1].opacity)
+                Circle().fill(g[2].color).frame(width: 280).blur(radius: 100)
+                    .offset(x: -60, y: 380).opacity(g[2].opacity)
+            }
         }
         .ignoresSafeArea()
     }

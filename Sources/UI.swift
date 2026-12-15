@@ -1,6 +1,9 @@
 import SwiftUI
 
-let accentBlue = Color(hex: 0x4F8CFF)
+extension EnvironmentValues {
+    /// Открыть экран «Оформление» (показывается поверх всех вкладок)
+    @Entry var openAppearance: () -> Void = {}
+}
 
 /// Шапка экрана: подзаголовок над большим заголовком, справа — переключатель месяцев
 struct ScreenHeader: View {
@@ -254,18 +257,27 @@ extension View {
     /// Liquid Glass оставляем только для кнопок и панелей — стекло на стекле даёт артефакты.
     func card(_ radius: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let flat = AppTheme.current.isFlat
         return background {
-            shape.fill(.ultraThinMaterial)
-            shape.fill(Color.white.opacity(0.05))
+            if flat {
+                shape.fill(Color(hex: 0x111114))
+            } else {
+                shape.fill(.ultraThinMaterial)
+                shape.fill(Color.white.opacity(0.05))
+            }
         }
         .overlay {
-            shape.strokeBorder(
-                LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.06)],
-                               startPoint: .top, endPoint: .bottom),
-                lineWidth: 0.8)
+            if flat {
+                shape.strokeBorder(Color(hex: 0x26262C), lineWidth: 1)
+            } else {
+                shape.strokeBorder(
+                    LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.06)],
+                                   startPoint: .top, endPoint: .bottom),
+                    lineWidth: 0.8)
+            }
         }
         .clipShape(shape)
-        .shadow(color: .black.opacity(0.18), radius: 14, y: 8)
+        .shadow(color: .black.opacity(flat ? 0 : 0.18), radius: 14, y: 8)
     }
 
     /// Полупрозрачный фон строк Form в стиле приложения
