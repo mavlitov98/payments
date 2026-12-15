@@ -7,7 +7,12 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # Две очереди сразу: если Apple Silicon занят, соберёт Intel (и наоборот)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
@@ -44,5 +49,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Platezhi-ipa
+          name: Platezhi-ipa-${{ matrix.os }}
           path: Platezhi.ipa
