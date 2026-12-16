@@ -626,25 +626,6 @@ struct DebtEntryEditor: View {
 
     private var isReturn: Bool { DebtEntry.isReturn(gave: gave, balanceBefore: before) }
 
-    private var headline: String {
-        switch (gave, isReturn) {
-        case (true, false): "Ты даёшь в долг"
-        case (true, true): "Ты возвращаешь долг"
-        case (false, false): "Ты берёшь в долг"
-        case (false, true): "Тебе возвращают долг"
-        }
-    }
-
-    private func stateText(_ b: Double) -> String {
-        b > 0.5 ? "тебе должны \(b.rubWhole)" : b < -0.5 ? "ты должен \((-b).rubWhole)" : "в расчёте"
-    }
-
-    /// «Было … Станет …»
-    private var resultText: String {
-        let after = before + (gave ? 1 : -1) * (parseAmount(amount) ?? 0)
-        return "Было: \(stateText(before)). Станет: \(stateText(after))."
-    }
-
     private var canSave: Bool {
         parseAmount(amount) != nil
             && (fixedPerson != nil || personID != nil || !newName.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -658,8 +639,10 @@ struct DebtEntryEditor: View {
                         directionButton(true, "Дать", "деньги уходят от тебя", "arrow.up.right", gaveColor)
                         directionButton(false, "Взять", "деньги приходят к тебе", "arrow.down.left", tookColor)
                     }
+                    .padding(.vertical, 2)
                     .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 1, bottom: 0, trailing: 1))
 
                     VStack(spacing: 10) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -671,21 +654,10 @@ struct DebtEntryEditor: View {
                                 .fixedSize()
                             Text("₽").font(.title).foregroundStyle(.secondary)
                         }
-                        VStack(spacing: 3) {
-                            Text(headline).font(.subheadline.weight(.semibold))
-                            Text(resultText)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                        }
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, 14)
-                        .frame(maxWidth: .infinity)
-                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(color.opacity(0.1)))
-                        .contentTransition(.numericText())
                     }
                     .frame(maxWidth: .infinity)
                     .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 4, trailing: 0))
                 }
 
