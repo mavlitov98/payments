@@ -45,12 +45,9 @@ struct SettingsView: View {
     @AppStorage(AppTheme.iconKey) private var iconRaw = AppTheme.midnight.rawValue
     @AppStorage(Backup.lastBackupKey) private var lastBackup: Double = 0
 
-    private enum Picking { case restore, dolzhok }
-
     @State private var notifStatus: UNAuthorizationStatus = .notDetermined
     @State private var exportDoc: BackupDocument?
     @State private var showExporter = false
-    @State private var picking: Picking?
     @State private var showPicker = false
     @State private var restoreData: Data?
     @State private var confirmRestore = false
@@ -88,7 +85,7 @@ struct SettingsView: View {
                         IncomesEditor(embedded: true)
                     } label: {
                         SettingsLabel(title: "Доходы", symbol: "arrow.down", color: Color(hex: 0x30B05A),
-                                      value: incomes.isEmpty ? "не указаны"
+                                      value: incomes.isEmpty ? "Не указаны"
                                         : "\(incomes.reduce(0) { $0 + $1.amount }.rubWhole) в месяц")
                     }
                     Toggle(isOn: $balance) {
@@ -123,12 +120,10 @@ struct SettingsView: View {
                         }
                     } else {
                         SettingsLabel(title: "Разрешение", symbol: "checkmark", color: Color(hex: 0x8E8E93),
-                                      value: notifStatus == .authorized ? "включено" : "не запрошено")
+                                      value: notifStatus == .authorized ? "Включено" : "Не запрошено")
                     }
                 } header: {
                     Text("Уведомления")
-                } footer: {
-                    Text("Напоминания о платежах и сроках долгов приходят в \(hour):00.")
                 }
                 .glassRows()
 
@@ -143,7 +138,7 @@ struct SettingsView: View {
                         AppearanceView(embedded: true)
                     } label: {
                         SettingsLabel(title: "Значок приложения", symbol: "app.fill", color: Color(hex: 0x5856D6),
-                                      value: iconFollows ? "как у темы"
+                                      value: iconFollows ? "Как у темы"
                                         : (AppTheme(rawValue: iconRaw) ?? .midnight).title)
                     }
                 }
@@ -156,18 +151,12 @@ struct SettingsView: View {
                                         ? "последняя \(Date(timeIntervalSince1970: lastBackup).dayMonth)"
                                         : "ещё не делалась")
                     }
-                    Button { pick(.restore) } label: {
+                    Button { showPicker = true } label: {
                         SettingsLabel(title: "Восстановить из копии", symbol: "arrow.counterclockwise",
                                       color: Color(hex: 0x30B0C7))
                     }
-                    Button { pick(.dolzhok) } label: {
-                        SettingsLabel(title: "Импорт из «Должка»", symbol: "arrow.left.arrow.right",
-                                      color: Color(hex: 0xFF9F0A))
-                    }
                 } header: {
                     Text("Данные")
-                } footer: {
-                    Text("Копия — один файл со всеми платежами, доходами, расходами, долгами и чеками. Сохрани её в «Файлы» или iCloud Drive, чтобы не потерять данные при переустановке.")
                 }
                 .glassRows()
 
@@ -200,7 +189,7 @@ struct SettingsView: View {
                 }
             }
             .fileImporter(isPresented: $showPicker,
-                          allowedContentTypes: [.json, .commaSeparatedText, .plainText, .text]) { result in
+                          allowedContentTypes: [.json]) { result in
                 handlePicked(result)
             }
             .confirmationDialog("Заменить все данные копией?", isPresented: $confirmRestore, titleVisibility: .visible) {
@@ -239,11 +228,6 @@ struct SettingsView: View {
         }
     }
 
-    private func pick(_ what: Picking) {
-        picking = what
-        showPicker = true
-    }
-
     private func handlePicked(_ result: Result<URL, Error>) {
         guard case .success(let url) = result else { return }
         let access = url.startAccessingSecurityScopedResource()
@@ -252,22 +236,7 @@ struct SettingsView: View {
             message = "Не удалось прочитать файл."
             return
         }
-        switch picking {
-        case .restore:
-            restoreData = data
-            confirmRestore = true
-        case .dolzhok:
-            do {
-                let r = try DolzhokImport.run(data, in: ctx)
-                var text = "Импорт из «Должка»: добавлено записей \(r.entries), новых людей \(r.people)."
-                if r.skipped > 0 { text += " Пропущено повторов: \(r.skipped)." }
-                message = text
-                Reminders.refresh(ctx)
-            } catch {
-                message = error.localizedDescription
-            }
-        case nil:
-            break
-        }
+        restoreData = data
+        confirmRestore = true
     }
 }

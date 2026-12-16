@@ -58,7 +58,7 @@ struct DebtsView: View {
                     if people.isEmpty {
                         EmptyCard(symbol: "arrow.left.arrow.right",
                                   title: "Долгов нет",
-                                  text: "Нажми + внизу, чтобы записать, кому дал или у кого взял. Импорт из «Должка» — в настройках.")
+                                  text: "Нажми + внизу, чтобы записать, кому дал или у кого взял.")
                     }
                     if !owedToMe.isEmpty {
                         GlassSection(title: "Должны мне") { personRows(owedToMe, book) }

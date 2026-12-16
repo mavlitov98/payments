@@ -79,13 +79,10 @@ private struct IncomeRows: View {
             TextField("Название", text: $income.name)
                 .font(.body.weight(.medium))
         }
-        Stepper(value: $income.day, in: 1...31) {
-            HStack {
-                Text("Число месяца")
-                Spacer()
-                Text("\(income.day)").fontWeight(.semibold).monospacedDigit()
-            }
+        Picker("Число месяца", selection: $income.day) {
+            ForEach(1...31, id: \.self) { Text("\($0)").tag($0) }
         }
+        .pickerStyle(.menu)
         HStack(spacing: 6) {
             Text("Сумма")
             Spacer()
@@ -93,20 +90,6 @@ private struct IncomeRows: View {
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
                 .font(.body.weight(.semibold))
-                .monospacedDigit()
-            Text("₽").foregroundStyle(.secondary)
-        }
-        HStack(spacing: 6) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Оставлять себе")
-                Text("не тратить на платежи")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            TextField("0", value: $income.reserve, format: .number.precision(.fractionLength(0...2)))
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
                 .monospacedDigit()
             Text("₽").foregroundStyle(.secondary)
         }

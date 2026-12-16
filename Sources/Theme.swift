@@ -182,10 +182,6 @@ struct AppearanceView: View {
                     }
                     .card(22)
 
-                    Text("При смене значка iOS покажет системное сообщение — так устроена система.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 6)
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 30)

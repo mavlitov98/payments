@@ -93,7 +93,7 @@ final class Income {
     }
 
     /// Сколько уходит на платежи
-    var budget: Double { max(0, amount - reserve) }
+    var budget: Double { amount }
 }
 
 @Model
