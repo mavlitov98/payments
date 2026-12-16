@@ -11,6 +11,10 @@ final class DebtPerson {
     /// Объект (ремонт, бригада, мебель), а не человек — другая иконка
     var isObject: Bool = false
     var createdAt: Date = Date()
+    /// Значок из DebtIcon.all ("" — по умолчанию: буква или дом для старых объектов)
+    var icon: String = ""
+    /// Индекс цвета в DebtAvatar.palette, −1 — по имени
+    var colorIndex: Int = -1
 
     init(name: String, isObject: Bool = false) {
         self.name = name
@@ -50,15 +54,17 @@ final class DebtEntry {
 
     var title: String {
         switch (gave, isReturn) {
-        case (true, false): "Ты дал"
-        case (true, true): "Ты вернул"
-        case (false, false): "Ты взял"
+        case (true, false): "Ты дал в долг"
+        case (true, true): "Ты вернул долг"
+        case (false, false): "Ты взял в долг"
         case (false, true): "Тебе вернули"
         }
     }
 
-    /// Сумма с точки зрения твоего кошелька: дал — минус, взял — плюс
-    var walletText: String { (gave ? "−" : "+") + amount.rub }
+    /// Возврат, если запись уменьшает существующий долг
+    static func isReturn(gave: Bool, balanceBefore b: Double) -> Bool {
+        (b > 0.5 && !gave) || (b < -0.5 && gave)
+    }
 }
 
 /// Сводка по всем людям

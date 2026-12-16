@@ -23,7 +23,7 @@ struct BackupFile: Codable {
     struct RecordDTO: Codable { var id: UUID, paymentID: UUID, period: Int, amount: Double, paidAt: Date }
     struct IncomeDTO: Codable { var id: UUID, name: String, day: Int, amount: Double, reserve: Double, createdAt: Date }
     struct ExpenseDTO: Codable { var id: UUID, amount: Double, date: Date, categoryRaw: String, note: String }
-    struct PersonDTO: Codable { var id: UUID, name: String, isObject: Bool, createdAt: Date }
+    struct PersonDTO: Codable { var id: UUID, name: String, isObject: Bool, createdAt: Date, icon: String?, colorIndex: Int? }
     struct DebtDTO: Codable {
         var id: UUID, personID: UUID, amount: Double, gave: Bool, isReturn: Bool, date: Date, note: String
         var dueDate: Date?, attachment: Data?, attachmentIsPDF: Bool
@@ -64,7 +64,7 @@ enum Backup {
             .init(id: $0.id, amount: $0.amount, date: $0.date, categoryRaw: $0.categoryRaw, note: $0.note)
         }
         f.people = all(ctx, DebtPerson.self).map {
-            .init(id: $0.id, name: $0.name, isObject: $0.isObject, createdAt: $0.createdAt)
+            .init(id: $0.id, name: $0.name, isObject: $0.isObject, createdAt: $0.createdAt, icon: $0.icon, colorIndex: $0.colorIndex)
         }
         f.debts = all(ctx, DebtEntry.self).map {
             .init(id: $0.id, personID: $0.personID, amount: $0.amount, gave: $0.gave, isReturn: $0.isReturn,
@@ -140,6 +140,8 @@ enum Backup {
             let p = DebtPerson(name: x.name, isObject: x.isObject)
             p.id = x.id
             p.createdAt = x.createdAt
+            p.icon = x.icon ?? ""
+            p.colorIndex = x.colorIndex ?? -1
             ctx.insert(p)
         }
         for x in f.debts {
