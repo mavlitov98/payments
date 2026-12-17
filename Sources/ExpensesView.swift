@@ -155,10 +155,10 @@ struct ExpenseEditor: View {
     @State private var date: Date
     @State private var note: String
 
-    init(expense: Expense?) {
+    init(expense: Expense?, category: ExpenseCategory? = nil) {
         self.expense = expense
         _amount = State(initialValue: expense.map { amountText($0.amount) } ?? "")
-        _category = State(initialValue: expense?.category ?? .groceries)
+        _category = State(initialValue: expense?.category ?? category ?? .groceries)
         _date = State(initialValue: expense?.date ?? .now)
         _note = State(initialValue: expense?.note ?? "")
     }

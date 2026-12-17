@@ -1,0 +1,203 @@
+import Foundation
+import SwiftUI
+
+/// Общие данные приложения и виджетов.
+/// Приложение пишет снимок в общий контейнер App Group, виджеты его читают.
+/// Отметки «оплачено» из виджета копятся в очереди и применяются приложением при открытии.
+enum SharedStore {
+    static let fallbackGroup = "group.local.platezhi.app"
+    static let widgetKind = "PlatezhiWidgets"
+
+    /// ID группы берём из профиля подписи: при переподписи его могут заменить
+    static let groupID: String = {
+        if let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+           let data = try? Data(contentsOf: url),
+           let start = data.range(of: Data("<?xml".utf8)),
+           let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex),
+           let plist = try? PropertyListSerialization.propertyList(
+               from: data.subdata(in: start.lowerBound..<end.upperBound), format: nil) as? [String: Any],
+           let ent = plist["Entitlements"] as? [String: Any],
+           let groups = ent["com.apple.security.application-groups"] as? [String],
+           let first = groups.first {
+            return first
+        }
+        return fallbackGroup
+    }()
+
+    static var container: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID)
+    }
+
+    private static var snapshotURL: URL? { container?.appendingPathComponent("widget.json") }
+    private static var pendingURL: URL? { container?.appendingPathComponent("pending.json") }
+
+    static func loadSnapshot() -> WidgetSnapshot? {
+        guard let url = snapshotURL, let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(WidgetSnapshot.self, from: data)
+    }
+
+    static func save(_ s: WidgetSnapshot) {
+        guard let url = snapshotURL, let data = try? JSONEncoder().encode(s) else { return }
+        try? data.write(to: url, options: .atomic)
+    }
+
+    static func loadPending() -> [PendingPaid] {
+        guard let url = pendingURL, let data = try? Data(contentsOf: url) else { return [] }
+        return (try? JSONDecoder().decode([PendingPaid].self, from: data)) ?? []
+    }
+
+    static func savePending(_ list: [PendingPaid]) {
+        guard let url = pendingURL else { return }
+        if list.isEmpty {
+            try? FileManager.default.removeItem(at: url)
+        } else if let data = try? JSONEncoder().encode(list) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    /// Отметка из виджета: в очередь и сразу в снимок, чтобы виджет перерисовался
+    static func markPaid(_ occurrenceID: String) {
+        guard var s = loadSnapshot(),
+              let i = s.payments.firstIndex(where: { $0.id == occurrenceID }),
+              !s.payments[i].paid else { return }
+        s.payments[i].paid = true
+        save(s)
+        let p = s.payments[i]
+        var pending = loadPending()
+        if !pending.contains(where: { $0.occurrenceID == occurrenceID }) {
+            pending.append(PendingPaid(occurrenceID: p.id, paymentID: p.paymentID, period: p.period, amount: p.amount))
+            savePending(pending)
+        }
+    }
+}
+
+struct PendingPaid: Codable, Hashable {
+    var occurrenceID: String
+    var paymentID: UUID
+    var period: Int
+    var amount: Double
+}
+
+/// Значок: буква банка или символ категории на цветной плашке
+struct WBadge: Codable, Hashable {
+    var letter: String?
+    var symbol: String?
+    var color: UInt32
+    var darkText: Bool = false
+}
+
+struct WPayment: Codable, Hashable, Identifiable {
+    var id: String
+    var paymentID: UUID
+    var period: Int
+    var title: String
+    var subtitle: String
+    var badge: WBadge
+    var amount: Double
+    var date: Date
+    var paid: Bool
+    var overdue: Bool
+    /// «Зарплата 10 декабря», «Просрочено», «Предстоящие»
+    var group: String
+}
+
+struct WIncome: Codable, Hashable {
+    var title: String
+    var date: Date
+    var free: Double
+}
+
+struct WPerson: Codable, Hashable {
+    var name: String
+    var letter: String
+    var color: UInt32
+    /// Плюс: должны тебе, минус: должен ты
+    var balance: Double
+    var due: Date?
+}
+
+struct WCategory: Codable, Hashable {
+    var raw: String
+    var title: String
+    var symbol: String
+    var color: UInt32
+    var sum: Double
+}
+
+struct WCredit: Codable, Hashable {
+    var title: String
+    var badge: WBadge
+    var balance: Double
+    var monthly: Double
+    var paidCount: Int
+    var totalCount: Int
+    var end: Date?
+}
+
+struct WidgetSnapshot: Codable {
+    var updated: Date = .now
+    var theme: String = "midnight"
+    /// Месяц yyyymm, к которому относятся суммы
+    var period: Int = 0
+    var hasIncomes = false
+    var payments: [WPayment] = []
+    var incomes: [WIncome] = []
+    var people: [WPerson] = []
+    var expMonth: Double = 0
+    /// Траты по дням: дата начала дня → сумма (последние 7 дней)
+    var expDays: [Date: Double] = [:]
+    var expSplit: [WCategory] = []
+    var quick: [WCategory] = []
+    var credits: [WCredit] = []
+
+    static let empty = WidgetSnapshot()
+}
+
+// MARK: - Тема
+
+/// Цвета тем приложения (копия AppTheme для виджетов)
+struct WTheme {
+    let bg: UInt32
+    let glows: [(UInt32, Double)]
+    let accent: UInt32
+    var oled: Bool = false
+
+    static func of(_ raw: String) -> WTheme {
+        switch raw {
+        case "graphite": WTheme(bg: 0x0C0D10, glows: [(0x3B4150, 0.9), (0x4B5162, 0.7)], accent: 0xAEB8CC)
+        case "emerald": WTheme(bg: 0x04130F, glows: [(0x0E8F6E, 0.8), (0x1F6F8B, 0.6)], accent: 0x22C38E)
+        case "sunset": WTheme(bg: 0x160A14, glows: [(0xFF6A3D, 0.6), (0xC2185B, 0.65)], accent: 0xFF8A5B)
+        case "amethyst": WTheme(bg: 0x0F0A1F, glows: [(0x7C3AED, 0.75), (0xDB2777, 0.5)], accent: 0xA78BFA)
+        case "oled": WTheme(bg: 0x000000, glows: [], accent: 0x0A84FF, oled: true)
+        default: WTheme(bg: 0x0A0E1C, glows: [(0x2D6BFF, 0.75), (0x8B3DFF, 0.6)], accent: 0x5B95FF)
+        }
+    }
+
+    /// Светлый акцент: текст на нём тёмный
+    var accentIsLight: Bool { accent == 0xAEB8CC }
+}
+
+extension Color {
+    init(rgb: UInt32) {
+        self.init(red: Double((rgb >> 16) & 0xFF) / 255,
+                  green: Double((rgb >> 8) & 0xFF) / 255,
+                  blue: Double(rgb & 0xFF) / 255)
+    }
+}
+
+// MARK: - Ссылки в приложение
+
+enum DeepLink {
+    static let scheme = "platezhi"
+
+    static let payments = URL(string: "platezhi://payments")!
+    static let credits = URL(string: "platezhi://credits")!
+    static let debts = URL(string: "platezhi://debts")!
+    static let expenses = URL(string: "platezhi://expenses")!
+    static let give = URL(string: "platezhi://debt/give")!
+    static let take = URL(string: "platezhi://debt/take")!
+
+    static func newExpense(_ category: String? = nil) -> URL {
+        URL(string: "platezhi://expense/new" + (category.map { "?cat=\($0)" } ?? ""))!
+    }
+}

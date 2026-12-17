@@ -42,6 +42,14 @@ jobs:
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             build | tail -200
 
+      - name: Ad-hoc sign with entitlements (App Group for widgets)
+        run: |
+          APP=build/Build/Products/Release-iphoneos/Platezhi.app
+          ls "$APP/PlugIns"
+          codesign -f -s - --entitlements Config/Widget.entitlements "$APP/PlugIns/PlatezhiWidget.appex"
+          codesign -f -s - --entitlements Config/App.entitlements "$APP"
+          codesign -d --entitlements - "$APP"
+
       - name: Package IPA
         run: |
           mkdir -p Payload

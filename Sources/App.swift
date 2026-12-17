@@ -37,6 +37,9 @@ enum AppTab: Hashable {
 
 struct RootView: View {
     @Environment(\.modelContext) private var ctx
+    @Environment(\.scenePhase) private var phase
+    @State private var expenseCategory: ExpenseCategory?
+    @State private var debtGave = true
     @State private var tab: AppTab = .payments
     @State private var month = Date.now.startOfMonth
     @State private var addPayment = false
@@ -75,8 +78,10 @@ struct RootView: View {
             tab = old
             switch old {
             case .expenses:
+                expenseCategory = nil
                 addExpense = true
             case .debts:
+                debtGave = true
                 addDebt = true
             case .credits:
                 addPaymentDate = nil
@@ -92,18 +97,54 @@ struct RootView: View {
             PaymentEditor(payment: nil, suggestedMonth: month, suggestedDate: addPaymentDate, asCredit: addAsCredit)
         }
         .sheet(isPresented: $addExpense) {
-            ExpenseEditor(expense: nil)
+            ExpenseEditor(expense: nil, category: expenseCategory)
         }
         .sheet(isPresented: $addDebt) {
-            DebtEntryEditor(person: nil, gave: true, entry: nil)
+            DebtEntryEditor(person: nil, gave: debtGave, entry: nil)
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
         }
         .task {
             PaymentActions.migrateIfNeeded(ctx)
+            WidgetSync.applyPending(ctx)
             await Reminders.requestAuthorization()
             Reminders.refresh(ctx)
+        }
+        .onChange(of: phase) { _, p in
+            if p == .active {
+                if !SharedStore.loadPending().isEmpty {
+                    WidgetSync.applyPending(ctx)
+                    Reminders.refresh(ctx)
+                }
+            } else if p == .background {
+                WidgetSync.update(ctx)
+            }
+        }
+        .onChange(of: themeRaw) { _, _ in WidgetSync.update(ctx) }
+        .onOpenURL { handleLink($0) }
+    }
+
+    /// Ссылки из виджетов
+    private func handleLink(_ url: URL) {
+        guard url.scheme == DeepLink.scheme else { return }
+        let path = ([url.host ?? ""] + url.pathComponents.filter { $0 != "/" }).joined(separator: "/")
+        switch path {
+        case "payments": tab = .payments; month = Date.now.startOfMonth
+        case "credits": tab = .credits
+        case "debts": tab = .debts
+        case "expenses": tab = .expenses
+        case "debt/give", "debt/take":
+            tab = .debts
+            debtGave = path == "debt/give"
+            addDebt = true
+        case "expense/new":
+            tab = .expenses
+            let cat = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "cat" }?.value
+            expenseCategory = cat.flatMap(ExpenseCategory.init(rawValue:))
+            addExpense = true
+        default: break
         }
     }
 }

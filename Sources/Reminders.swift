@@ -72,5 +72,7 @@ enum Reminders {
             center.add(UNNotificationRequest(identifier: "debt-\(p.id.uuidString)", content: content,
                                              trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
         }
+
+        WidgetSync.update(ctx)
     }
 }
