@@ -5,7 +5,7 @@ import SwiftUI
 /// Приложение пишет снимок в общий контейнер App Group, виджеты его читают.
 /// Отметки «оплачено» из виджета копятся в очереди и применяются приложением при открытии.
 enum SharedStore {
-    static let fallbackGroup = "group.local.platezhi.app"
+    static let fallbackGroup = "group.app.platezhi.widgets"
     static let widgetKind = "PlatezhiWidgets"
 
     /// ID группы берём из профиля подписи: при переподписи его могут заменить
