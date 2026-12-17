@@ -47,6 +47,44 @@ struct MarkPaidIntent: AppIntent {
     }
 }
 
+/// Стрелки месяцев в большом виджете «Предстоящие»
+struct ShiftMonthIntent: AppIntent {
+    static var title: LocalizedStringResource = "Другой месяц"
+    static var isDiscoverable: Bool = false
+
+    @Parameter(title: "Сдвиг") var delta: Int
+
+    init() {}
+    init(delta: Int) { self.delta = delta }
+
+    func perform() async throws -> some IntentResult {
+        let base = UpcomingMonths.base(SharedStore.loadSnapshot(), now: .now)
+        let cur = UpcomingMonths.shown(base: base)
+        SharedStore.shownPeriod = min(WPeriod.add(base, UpcomingMonths.maxAhead), max(base, WPeriod.add(cur, delta)))
+        return .result()
+    }
+}
+
+enum UpcomingMonths {
+    static let maxAhead = 5
+
+    /// Текущий месяц: по календарю, но не раньше месяца снимка
+    static func base(_ s: WidgetSnapshot?, now: Date) -> Int {
+        max(WPeriod.of(now), s?.period ?? 0)
+    }
+
+    /// Выбранный стрелками месяц в пределах окна
+    static func shown(base: Int) -> Int {
+        let p = SharedStore.shownPeriod
+        return p < base ? base : min(p, WPeriod.add(base, maxAhead))
+    }
+
+    /// Платежи месяца p: в текущем ещё и просроченные
+    static func items(_ s: WidgetSnapshot, _ p: Int, base: Int) -> [WPayment] {
+        s.payments.filter { p == base ? ($0.period == p || ($0.overdue || $0.period < base) && !$0.paid) : $0.period == p && !$0.overdue }
+    }
+}
+
 // MARK: - Оформление
 
 /// Цвета виджета с учётом темы и режима (цвет, прозрачный, тонированный)

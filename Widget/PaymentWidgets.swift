@@ -78,19 +78,35 @@ struct UpcomingView: View {
         }
     }
 
-    @ViewBuilder
     private func large(_ s: WidgetSnapshot, _ pal: Pal) -> some View {
-        let groups = LargeGroups.make(s, limit: 6)
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(entry.date.monthName).font(.system(size: 15, weight: .bold)).foregroundStyle(pal.fg)
+        let base = UpcomingMonths.base(s, now: entry.date)
+        let chosen = UpcomingMonths.shown(base: base)
+        let baseItems = UpcomingMonths.items(s, base, base: base)
+        // Текущий месяц оплачен и стрелками не листали: сразу следующий
+        let autoNext = chosen == base && !baseItems.isEmpty && !baseItems.contains { !$0.paid }
+        let shown = autoNext ? WPeriod.add(base, 1) : chosen
+        let items = shown == base ? baseItems : UpcomingMonths.items(s, shown, base: base)
+        let groups = LargeGroups.make(items, limit: autoNext ? 5 : 6)
+        let left = items.filter { !$0.paid }.reduce(0) { $0 + $1.amount }
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Text(WPeriod.start(shown).monthName).font(.system(size: 15, weight: .bold)).foregroundStyle(pal.fg)
+                if left > 0 {
+                    Text(left.rubW).font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(pal.sub)
+                }
                 Spacer()
-                Text("осталось \(s.monthLeft.rubW)")
-                    .font(.system(size: 12, weight: .semibold)).monospacedDigit()
-                    .foregroundStyle(pal.sub)
+                MonthArrow(symbol: "chevron.left", delta: -1, enabled: shown > base && !autoNext, pal: pal)
+                MonthArrow(symbol: "chevron.right", delta: autoNext ? 2 : 1,
+                           enabled: shown < WPeriod.add(base, UpcomingMonths.maxAhead), pal: pal)
+            }
+            if autoNext {
+                Label("\(WPeriod.start(base).monthName) оплачен", systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(pal.full ? Color(rgb: 0x5BE07F) : pal.sub)
+                    .padding(.top, 4)
             }
             if groups.isEmpty {
-                DoneView(text: "Всё оплачено", pal: pal)
+                DoneView(text: items.isEmpty ? "Платежей нет" : "Всё оплачено", pal: pal)
             } else {
                 ForEach(groups, id: \.title) { g in
                     HStack(alignment: .firstTextBaseline) {
@@ -140,8 +156,7 @@ struct LargeGroups {
     let left: Double
     let ratio: Double
 
-    static func make(_ s: WidgetSnapshot, limit: Int) -> [LargeGroups] {
-        let all = s.monthItems
+    static func make(_ all: [WPayment], limit: Int) -> [LargeGroups] {
         var order: [String] = []
         for p in all.sorted(by: { ($0.overdue ? 0 : 1, $0.date) < ($1.overdue ? 0 : 1, $1.date) })
             where !order.contains(p.group) { order.append(p.group) }
@@ -454,6 +469,28 @@ struct CalendarView: View {
                 Text("Всё оплачено").font(.system(size: 13, weight: .semibold)).foregroundStyle(pal.fg)
             }
         }
+    }
+}
+
+/// Круглая стрелка листания месяцев
+struct MonthArrow: View {
+    let symbol: String
+    let delta: Int
+    let enabled: Bool
+    let pal: Pal
+
+    var body: some View {
+        Button(intent: ShiftMonthIntent(delta: delta)) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(pal.fg)
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(pal.glass))
+                .opacity(enabled ? 1 : 0.3)
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(delta < 0 ? "Предыдущий месяц" : "Следующий месяц")
     }
 }
 

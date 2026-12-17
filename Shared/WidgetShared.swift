@@ -55,6 +55,14 @@ enum SharedStore {
         }
     }
 
+    private static var defaults: UserDefaults? { UserDefaults(suiteName: groupID) }
+
+    /// Месяц, выбранный стрелками в большом виджете (yyyymm, 0 — текущий)
+    static var shownPeriod: Int {
+        get { defaults?.integer(forKey: "upcomingPeriod") ?? 0 }
+        set { defaults?.set(newValue, forKey: "upcomingPeriod") }
+    }
+
     /// Отметка из виджета: в очередь и сразу в снимок, чтобы виджет перерисовался
     static func markPaid(_ occurrenceID: String) {
         guard var s = loadSnapshot(),
@@ -68,6 +76,23 @@ enum SharedStore {
             pending.append(PendingPaid(occurrenceID: p.id, paymentID: p.paymentID, period: p.period, amount: p.amount))
             savePending(pending)
         }
+    }
+}
+
+/// Месяц как число yyyymm
+enum WPeriod {
+    static func of(_ d: Date) -> Int {
+        let c = Calendar.current.dateComponents([.year, .month], from: d)
+        return (c.year ?? 2000) * 100 + (c.month ?? 1)
+    }
+
+    static func add(_ p: Int, _ n: Int) -> Int {
+        let t = (p / 100) * 12 + (p % 100 - 1) + n
+        return (t / 12) * 100 + t % 12 + 1
+    }
+
+    static func start(_ p: Int) -> Date {
+        Calendar.current.date(from: DateComponents(year: p / 100, month: p % 100, day: 1)) ?? .now
     }
 }
 

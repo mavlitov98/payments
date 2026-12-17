@@ -50,7 +50,7 @@ enum WidgetSync {
         }
         s.payments = ledger.overdue(before: period).map { item($0, overdue: true) }
             + ledger.occurrences(in: period).map { item($0, overdue: false) }
-            + ledger.occurrences(in: Period.add(period, 1)).map { item($0, overdue: false) }
+            + (1...5).flatMap { ledger.occurrences(in: Period.add(period, $0)) }.map { item($0, overdue: false) }
 
         // Ближайшие доходы и сколько с них свободно
         let today = cal.startOfDay(for: .now)
