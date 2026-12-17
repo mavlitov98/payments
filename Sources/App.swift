@@ -12,8 +12,15 @@ struct PlatezhiApp: App {
                 .preferredColorScheme(.dark)
                 .environment(\.locale, Locale(identifier: "ru_RU"))
         }
-        .modelContainer(for: [Payment.self, PaymentRecord.self, Income.self, Expense.self, DebtPerson.self, DebtEntry.self])
+        .modelContainer(Self.store)
     }
+
+    // База в личной папке приложения, не в общей App Group виджетов
+    static let store: ModelContainer = {
+        let schema = Schema([Payment.self, PaymentRecord.self, Income.self, Expense.self, DebtPerson.self, DebtEntry.self])
+        let config = ModelConfiguration(schema: schema, groupContainer: .none)
+        return try! ModelContainer(for: schema, configurations: config)
+    }()
 }
 
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
