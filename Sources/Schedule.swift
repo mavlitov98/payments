@@ -52,6 +52,21 @@ extension Payment {
 
     func number(of p: Int) -> Int { Period.diff(startPeriod, p) + 1 }
 
+    /// Сколько платежей по графику уже позади. Прошлые месяцы считаем оплаченными —
+    /// банк списывает сам, даже если отметку в приложении не поставили; с текущего месяца
+    /// считаются только отмеченные. Отметки за месяцы вне графика (остались после смены
+    /// даты первого платежа или срока) не учитываются — раньше из-за них остаток долга занижался.
+    func donePayments(paidPeriods: Set<Int>, now: Int = Period.current) -> Int {
+        guard let last = lastPeriod else { return paidPeriods.count }
+        var done = 0
+        var p = startPeriod
+        while p <= last {
+            if p < now || paidPeriods.contains(p) { done += 1 }
+            p = Period.add(p, 1)
+        }
+        return done
+    }
+
     var bank: Bank? {
         icon.hasPrefix("bank:") ? Banks.byId(String(icon.dropFirst(5))) : nil
     }
@@ -91,12 +106,16 @@ struct Ledger {
     init(payments: [Payment], records: [PaymentRecord]) {
         self.payments = payments
         var map: [String: PaymentRecord] = [:]
-        var counts: [UUID: Int] = [:]
+        var periods: [UUID: Set<Int>] = [:]
         for r in records {
             map["\(r.paymentID.uuidString)-\(r.period)"] = r
-            counts[r.paymentID, default: 0] += 1
+            periods[r.paymentID, default: []].insert(r.period)
         }
         paid = map
+        var counts: [UUID: Int] = [:]
+        for p in payments {
+            counts[p.id] = p.donePayments(paidPeriods: periods[p.id] ?? [])
+        }
         paidCounts = counts
     }
 
@@ -141,7 +160,26 @@ struct Ledger {
         return out
     }
 
+    /// Сколько платежей по графику позади (см. Payment.donePayments)
     func paidCount(_ p: Payment) -> Int { paidCounts[p.id] ?? 0 }
+
+    /// Пересчёт отметки «на каком платеже введён остаток долга» под новый подсчёт.
+    /// Раньше там хранилось число отметок «оплачено»; переводим так, чтобы число платежей,
+    /// сделанных после ввода остатка, не изменилось. Выполняется один раз.
+    static func migrateBalanceSnapshots(_ ctx: ModelContext) {
+        let key = "balanceSnapshotsV2"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        let payments = (try? ctx.fetch(FetchDescriptor<Payment>())) ?? []
+        let records = (try? ctx.fetch(FetchDescriptor<PaymentRecord>())) ?? []
+        for p in payments where p.balanceOverride != nil {
+            let mine = records.filter { $0.paymentID == p.id }
+            let madeSince = max(0, mine.count - p.balanceAtPaidCount)
+            let done = p.donePayments(paidPeriods: Set(mine.map(\.period)))
+            p.balanceAtPaidCount = max(0, done - madeSince)
+        }
+        try? ctx.save()
+        UserDefaults.standard.set(true, forKey: key)
+    }
 }
 
 enum PaymentActions {

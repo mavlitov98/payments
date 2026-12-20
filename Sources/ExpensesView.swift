@@ -39,7 +39,7 @@ struct ExpensesView: View {
                 summary
 
                 if items.isEmpty {
-                    EmptyCard(symbol: "chart.bar",
+                    EmptyCard(symbol: "chart.bar.fill",
                               title: "Трат пока нет",
                               text: "Нажми + внизу, чтобы записать расход")
                 }
@@ -167,20 +167,14 @@ struct ExpenseEditor: View {
         NavigationStack {
             Form {
                 Section {
+                    AmountField(text: $amount).amountRow()
+                }
+
+                Section {
                     HStack(spacing: 12) {
                         SymbolTile(symbol: category.symbol, color: category.color, size: 34)
                         TextField("Комментарий (необязательно)", text: $note)
                             .font(.body.weight(.medium))
-                    }
-                    HStack(spacing: 6) {
-                        Text("Сумма")
-                        Spacer()
-                        TextField("0", text: $amount)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .font(.title3.weight(.semibold))
-                            .monospacedDigit()
-                        Text("₽").font(.title3).foregroundStyle(.secondary)
                     }
                 }
                 .glassRows()

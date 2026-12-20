@@ -10,8 +10,8 @@ struct PaymentsView: View {
     @Binding var month: Date
     @State private var editing: Payment?
     @State private var showIncomes = false
-    /// Свёрнутые блоки «Наперёд за …» (id группы)
-    @State private var collapsedAhead: Set<String> = []
+    /// Раскрытые блоки «Наперёд за …» (id группы); по умолчанию все свёрнуты
+    @State private var openAhead: Set<String> = []
 
     var body: some View {
         let ledger = Ledger(payments: payments, records: records)
@@ -34,7 +34,7 @@ struct PaymentsView: View {
                             overdueCount: upcoming.filter { $0.date.daysFromToday < 0 }.count)
 
                 if upcoming.isEmpty && paid.isEmpty {
-                    EmptyCard(symbol: "creditcard",
+                    EmptyCard(symbol: "creditcard.fill",
                               title: "Платежей нет",
                               text: "Нажми + внизу, чтобы добавить кредит или платёж")
                 } else if incomes.isEmpty {
@@ -84,7 +84,7 @@ struct PaymentsView: View {
     /// Платежи следующего месяца, которые платятся из дохода этого месяца
     @ViewBuilder
     private func aheadBlock(_ g: IncomeGroup) -> some View {
-        let open = !collapsedAhead.contains(g.id)
+        let open = openAhead.contains(g.id)
         let sum = g.ahead.reduce(0) { $0 + $1.amount }
         let left = g.ahead.filter { !$0.isPaid }
         let first = g.ahead.first!.date, last = g.ahead.last!.date
@@ -94,7 +94,7 @@ struct PaymentsView: View {
             .components(separatedBy: " ").first?.lowercased() ?? ""
         Button {
             withAnimation(.snappy) {
-                if open { collapsedAhead.insert(g.id) } else { collapsedAhead.remove(g.id) }
+                if open { openAhead.remove(g.id) } else { openAhead.insert(g.id) }
             }
         } label: {
             HStack(spacing: 12) {
@@ -373,7 +373,7 @@ struct IncomePromptCard: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                SymbolTile(symbol: "arrow.down.circle.fill", color: .green, size: 42)
+                SymbolTile(symbol: "banknote.fill", color: Tint.green, size: 42)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Укажи доходы").font(.body.weight(.semibold))
                     Text("Покажу, что оплачивать с аванса, а что с зарплаты")

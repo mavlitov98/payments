@@ -85,32 +85,32 @@ enum PaymentCategory: String, CaseIterable, Identifiable {
         case .home: "house.fill"
         case .utilities: "bolt.fill"
         case .internet: "wifi"
-        case .phone: "iphone"
+        case .phone: "phone.fill"
         case .car: "car.fill"
-        case .credit: "banknote.fill"
+        case .credit: "rublesign.circle.fill"
         case .card: "creditcard.fill"
-        case .installment: "bag.fill"
-        case .subscription: "play.rectangle.fill"
-        case .insurance: "shield.fill"
+        case .installment: "calendar.badge.clock"
+        case .subscription: "repeat.circle.fill"
+        case .insurance: "checkmark.shield.fill"
         case .taxes: "building.columns.fill"
-        case .other: "ellipsis"
+        case .other: "square.grid.2x2.fill"
         }
     }
 
     var color: Color {
         switch self {
-        case .home: .orange
-        case .utilities: .yellow
-        case .internet: .teal
-        case .phone: .purple
-        case .car: .blue
-        case .credit: .green
-        case .card: .indigo
-        case .installment: .pink
-        case .subscription: .red
-        case .insurance: .cyan
-        case .taxes: .gray
-        case .other: .gray
+        case .home: Tint.orange
+        case .utilities: Tint.amber
+        case .internet: Tint.cyan
+        case .phone: Tint.violet
+        case .car: Tint.blue
+        case .credit: Tint.green
+        case .card: Tint.indigo
+        case .installment: Tint.pink
+        case .subscription: Tint.red
+        case .insurance: Tint.teal
+        case .taxes: Tint.slate
+        case .other: Tint.graphite
         }
     }
 }
@@ -118,32 +118,43 @@ enum PaymentCategory: String, CaseIterable, Identifiable {
 // MARK: - Категории расходов
 
 enum ExpenseCategory: String, CaseIterable, Identifiable {
-    case groceries, cafe, delivery, transport, taxi, fuel, marketplace, clothes, home, electronics, health, beauty, sport, fun, subscriptions, hobby, travel, education, kids, pets, gifts, transfers, other
+    case groceries, cafe, coffee, delivery, transport, taxi, fuel, parking, carService, marketplace, clothes, home, household, repair, electronics, phone, health, pharmacy, beauty, sport, fun, games, books, subscriptions, hobby, travel, hotels, education, kids, pets, gifts, fines, transfers, other
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .groceries: "Продукты"
         case .cafe: "Кафе"
+        case .coffee: "Кофе"
         case .delivery: "Доставка еды"
         case .transport: "Транспорт"
         case .taxi: "Такси"
         case .fuel: "Бензин"
+        case .parking: "Парковка"
+        case .carService: "Автосервис"
         case .marketplace: "Маркетплейсы"
         case .clothes: "Одежда"
         case .home: "Дом"
+        case .household: "Бытовое"
+        case .repair: "Ремонт"
         case .electronics: "Техника"
+        case .phone: "Связь"
         case .health: "Здоровье"
+        case .pharmacy: "Аптека"
         case .beauty: "Красота"
         case .sport: "Спорт"
         case .fun: "Развлечения"
+        case .games: "Игры"
+        case .books: "Книги"
         case .subscriptions: "Подписки"
         case .hobby: "Хобби"
         case .travel: "Путешествия"
+        case .hotels: "Отели"
         case .education: "Обучение"
         case .kids: "Дети"
         case .pets: "Животные"
         case .gifts: "Подарки"
+        case .fines: "Штрафы"
         case .transfers: "Переводы"
         case .other: "Другое"
         }
@@ -151,62 +162,130 @@ enum ExpenseCategory: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
-        case .groceries: "cart.fill"
+        case .groceries: "basket.fill"
         case .cafe: "cup.and.saucer.fill"
+        case .coffee: "mug.fill"
         case .delivery: "takeoutbag.and.cup.and.straw.fill"
-        case .transport: "bus.fill"
+        case .transport: "tram.fill"
         case .taxi: "car.side.fill"
         case .fuel: "fuelpump.fill"
+        case .parking: "parkingsign.circle.fill"
+        case .carService: "wrench.and.screwdriver.fill"
         case .marketplace: "shippingbox.fill"
         case .clothes: "tshirt.fill"
-        case .home: "house.fill"
-        case .electronics: "desktopcomputer"
+        case .home: "sofa.fill"
+        case .household: "bubbles.and.sparkles.fill"
+        case .repair: "hammer.fill"
+        case .electronics: "laptopcomputer"
+        case .phone: "phone.fill"
         case .health: "cross.case.fill"
+        case .pharmacy: "pills.fill"
         case .beauty: "sparkles"
         case .sport: "dumbbell.fill"
-        case .fun: "theatermasks.fill"
-        case .subscriptions: "play.rectangle.fill"
+        case .fun: "ticket.fill"
+        case .games: "gamecontroller.fill"
+        case .books: "books.vertical.fill"
+        case .subscriptions: "repeat.circle.fill"
         case .hobby: "paintpalette.fill"
         case .travel: "airplane"
-        case .education: "book.fill"
+        case .hotels: "bed.double.fill"
+        case .education: "graduationcap.fill"
         case .kids: "figure.and.child.holdinghands"
         case .pets: "pawprint.fill"
         case .gifts: "gift.fill"
+        case .fines: "exclamationmark.triangle.fill"
         case .transfers: "arrow.left.arrow.right"
-        case .other: "ellipsis"
+        case .other: "square.grid.2x2.fill"
         }
     }
 
     var color: Color {
         switch self {
-        case .groceries: .orange
-        case .cafe: .purple
-        case .delivery: Color(hex: 0xFF7A45)
-        case .transport: .blue
-        case .taxi: Color(hex: 0xFFC83D)
-        case .fuel: Color(hex: 0x4FC3F7)
-        case .marketplace: Color(hex: 0xC86BFA)
-        case .clothes: .teal
-        case .home: .yellow
-        case .electronics: Color(hex: 0x8E9CFF)
-        case .health: .red
-        case .beauty: Color(hex: 0xFF8DC7)
-        case .sport: Color(hex: 0x5BE07F)
-        case .fun: .pink
-        case .subscriptions: Color(hex: 0xFF5A5F)
-        case .hobby: Color(hex: 0xFFB86B)
-        case .travel: Color(hex: 0x3DD6D0)
-        case .education: Color(hex: 0x7FAEFF)
-        case .kids: Color(hex: 0xFFD166)
-        case .pets: Color(hex: 0xC9A27E)
-        case .gifts: .mint
-        case .transfers: Color(hex: 0x9AA4B2)
-        case .other: .gray
+        case .groceries: Tint.lime
+        case .cafe: Tint.coral
+        case .coffee: Tint.latte
+        case .delivery: Tint.orange
+        case .transport: Tint.blue
+        case .taxi: Tint.amber
+        case .fuel: Tint.sky
+        case .parking: Tint.ocean
+        case .carService: Tint.steel
+        case .marketplace: Tint.violet
+        case .clothes: Tint.teal
+        case .home: Tint.gold
+        case .household: Tint.ice
+        case .repair: Tint.tangerine
+        case .electronics: Tint.indigo
+        case .phone: Tint.violet
+        case .health: Tint.red
+        case .pharmacy: Tint.berry
+        case .beauty: Tint.pink
+        case .sport: Tint.green
+        case .fun: Tint.magenta
+        case .games: Tint.lavender
+        case .books: Tint.olive
+        case .subscriptions: Tint.rose
+        case .hobby: Tint.peach
+        case .travel: Tint.aqua
+        case .hotels: Tint.plum
+        case .education: Tint.azure
+        case .kids: Tint.sun
+        case .pets: Tint.brown
+        case .gifts: Tint.mint
+        case .fines: Tint.amber
+        case .transfers: Tint.slate
+        case .other: Tint.graphite
         }
     }
 }
 
-// MARK: - Плитки-значки
+// MARK: - Палитра значков
+
+/// Светлые сочные оттенки: читаются цветным глифом на тёмном стекле
+enum Tint {
+    static let orange = Color(hex: 0xFFB547), amber = Color(hex: 0xFFD95A), cyan = Color(hex: 0x6FD8FF)
+    static let violet = Color(hex: 0xC99BFF), blue = Color(hex: 0x6EA8FF), green = Color(hex: 0x5EE38A)
+    static let indigo = Color(hex: 0xA2A4FF), pink = Color(hex: 0xFF8DC4), red = Color(hex: 0xFF8080)
+    static let teal = Color(hex: 0x55E6CF), slate = Color(hex: 0xB3BED0), graphite = Color(hex: 0x9AA0AE)
+    static let lime = Color(hex: 0xC9F36E), coral = Color(hex: 0xFFA07A), sky = Color(hex: 0x7FD3FF)
+    static let gold = Color(hex: 0xFFCF70), magenta = Color(hex: 0xF08CFF), rose = Color(hex: 0xFF8A9A)
+    static let peach = Color(hex: 0xFFC08A), aqua = Color(hex: 0x6BF0E4), azure = Color(hex: 0x8FB8FF)
+    static let sun = Color(hex: 0xFFE27A), brown = Color(hex: 0xE0B48A), mint = Color(hex: 0x7FF0C0)
+}
+
+// MARK: - Плитки-значки (стекло)
+
+/// Стеклянная подложка: светлый градиент, лёгкий оттенок цвета, блик-рамка и тень
+struct GlassTileBackground<S: InsettableShape>: View {
+    let shape: S
+    let color: Color
+    var size: CGFloat = 40
+
+    var body: some View {
+        ZStack {
+            shape.fill(LinearGradient(colors: [.white.opacity(0.15), .white.opacity(0.04)],
+                                      startPoint: .topLeading, endPoint: .bottomTrailing))
+            shape.fill(color.opacity(0.07))
+            shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.30), .white.opacity(0.07)],
+                                              startPoint: .top, endPoint: .bottom), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.35), radius: size * 0.14, y: size * 0.08)
+    }
+}
+
+/// Цветной глиф со свечением
+struct GlowGlyph: View {
+    let symbol: String
+    let color: Color
+    var size: CGFloat = 40
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.44, weight: .semibold))
+            .foregroundStyle(color)
+            .shadow(color: color.opacity(0.6), radius: size * 0.11)
+    }
+}
 
 struct SymbolTile: View {
     let symbol: String
@@ -215,13 +294,11 @@ struct SymbolTile: View {
 
     var body: some View {
         ZStack {
-            color.opacity(0.22)
-            Image(systemName: symbol)
-                .font(.system(size: size * 0.44, weight: .semibold))
-                .foregroundStyle(color)
+            GlassTileBackground(shape: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous),
+                                color: color, size: size)
+            GlowGlyph(symbol: symbol, color: color, size: size)
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
     }
 }
 

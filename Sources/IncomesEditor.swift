@@ -75,7 +75,7 @@ private struct IncomeRows: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            SymbolTile(symbol: "arrow.down.circle.fill", color: .green, size: 34)
+            SymbolTile(symbol: "banknote.fill", color: Tint.green, size: 34)
             TextField("Название", text: $income.name)
                 .font(.body.weight(.medium))
         }
@@ -86,12 +86,7 @@ private struct IncomeRows: View {
         HStack(spacing: 6) {
             Text("Сумма")
             Spacer()
-            TextField("0", value: $income.amount, format: .number.precision(.fractionLength(0...2)))
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-                .font(.body.weight(.semibold))
-                .monospacedDigit()
-            Text("₽").foregroundStyle(.secondary)
+            InlineValueField(value: $income.amount, unit: "₽")
         }
     }
 }

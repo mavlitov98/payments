@@ -74,18 +74,12 @@ struct PaymentEditor: View {
                         TextField("Название, например ипотека", text: $title)
                             .font(.body.weight(.medium))
                     }
-                    HStack(spacing: 6) {
-                        Text("Сумма")
-                        Spacer()
-                        TextField("0", text: $amount)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .font(.title3.weight(.semibold))
-                            .monospacedDigit()
-                        Text("₽").font(.title3).foregroundStyle(.secondary)
-                    }
                 }
                 .glassRows()
+
+                Section {
+                    AmountField(text: $amount).amountRow()
+                }
 
                 Section {
                     DatePicker(monthly ? "Первый платёж" : "Дата платежа",
@@ -99,12 +93,8 @@ struct PaymentEditor: View {
                             HStack(spacing: 6) {
                                 Text("Ставка")
                                 Spacer()
-                                TextField("0", text: $rateText)
-                                    .keyboardType(.decimalPad)
-                                    .multilineTextAlignment(.trailing)
-                                    .monospacedDigit()
-                                    .frame(maxWidth: 90)
-                                Text("% годовых").foregroundStyle(.secondary)
+                                InlineNumberField(text: $rateText, unit: "%", minWidth: 80)
+                                Text("годовых").foregroundStyle(.secondary)
                             }
                             HStack(spacing: 6) {
                                 VStack(alignment: .leading, spacing: 2) {
@@ -114,11 +104,7 @@ struct PaymentEditor: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                TextField("авто", text: $balanceText)
-                                    .keyboardType(.decimalPad)
-                                    .multilineTextAlignment(.trailing)
-                                    .monospacedDigit()
-                                Text("₽").foregroundStyle(.secondary)
+                                InlineNumberField(placeholder: "авто", text: $balanceText, unit: "₽", minWidth: 110)
                             }
                         }
                     }
@@ -237,11 +223,7 @@ struct PaymentEditor: View {
             if end == nil {
                 p.balanceOverride = nil
             } else if balanceChanged {
-                let id = p.id
-                let paidNow = (try? ctx.fetchCount(FetchDescriptor<PaymentRecord>(
-                    predicate: #Predicate { $0.paymentID == id }))) ?? 0
                 p.balanceOverride = manualBalance
-                p.balanceAtPaidCount = paidNow
             }
             p.title = name
             p.amount = value
@@ -253,12 +235,20 @@ struct PaymentEditor: View {
             p.pinnedIncomeID = pinned
             p.icon = icon
             p.customImage = img
+            // Остаток введён «на сегодня»: запоминаем, сколько платежей по графику уже позади
+            if end != nil && balanceChanged {
+                let id = p.id
+                let mine = (try? ctx.fetch(FetchDescriptor<PaymentRecord>(
+                    predicate: #Predicate { $0.paymentID == id }))) ?? []
+                p.balanceAtPaidCount = p.donePayments(paidPeriods: Set(mine.map(\.period)))
+            }
         } else {
             let p = Payment(title: name, amount: value, dueDate: date, isMonthly: monthly, endDate: end,
                             remindDaysBefore: remind, icon: icon, customImage: img)
             p.pinnedIncomeID = pinned
             p.interestRate = rate
             p.balanceOverride = manualBalance
+            p.balanceAtPaidCount = p.donePayments(paidPeriods: [])
             ctx.insert(p)
         }
         try? ctx.save()

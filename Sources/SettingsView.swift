@@ -13,11 +13,7 @@ struct SettingsLabel: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(color))
+            SymbolTile(symbol: symbol, color: color, size: 32)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).foregroundStyle(.white)
                 if let subtitle {
@@ -58,38 +54,16 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    HStack(spacing: 14) {
-                        Group {
-                            if let img = theme.iconPreview {
-                                Image(uiImage: img).resizable().scaledToFill()
-                            } else {
-                                theme.background
-                            }
-                        }
-                        .frame(width: 56, height: 56)
-                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Платежи").font(.headline)
-                            Text("Все данные хранятся только на этом iPhone")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-                .glassRows()
-
                 Section("Деньги") {
                     NavigationLink {
                         IncomesEditor(embedded: true)
                     } label: {
-                        SettingsLabel(title: "Доходы", symbol: "arrow.down", color: Color(hex: 0x30B05A),
+                        SettingsLabel(title: "Доходы", symbol: "banknote.fill", color: Tint.green,
                                       value: incomes.isEmpty ? "Не указаны"
                                         : "\(incomes.reduce(0) { $0 + $1.amount }.rubWhole) в месяц")
                     }
                     Toggle(isOn: $balance) {
-                        SettingsLabel(title: "Балансировать нагрузку", symbol: "scalemass", color: Color(hex: 0x2F7BFF))
+                        SettingsLabel(title: "Балансировать нагрузку", symbol: "scalemass.fill", color: Tint.blue)
                     }
                 }
                 .glassRows()
@@ -98,7 +72,7 @@ struct SettingsView: View {
                     Picker(selection: $hour) {
                         ForEach(6...22, id: \.self) { Text("\($0):00").tag($0) }
                     } label: {
-                        SettingsLabel(title: "Время напоминаний", symbol: "bell.fill", color: Color(hex: 0xFF3B30))
+                        SettingsLabel(title: "Время напоминаний", symbol: "bell.badge.fill", color: Tint.red)
                     }
                     Picker(selection: $defaultRemind) {
                         Text("Не напоминать").tag(-1)
@@ -107,7 +81,7 @@ struct SettingsView: View {
                         Text("За 3 дня").tag(3)
                         Text("За неделю").tag(7)
                     } label: {
-                        SettingsLabel(title: "Новым платежам", symbol: "calendar", color: Color(hex: 0xFF9F0A))
+                        SettingsLabel(title: "Новым платежам", symbol: "calendar.badge.clock", color: Tint.orange)
                     }
                     if notifStatus == .denied {
                         Button {
@@ -116,10 +90,10 @@ struct SettingsView: View {
                             }
                         } label: {
                             SettingsLabel(title: "Уведомления выключены", symbol: "bell.slash.fill",
-                                          color: Color(hex: 0x8E8E93), subtitle: "Открыть настройки iOS")
+                                          color: Tint.graphite, subtitle: "Открыть настройки iOS")
                         }
                     } else {
-                        SettingsLabel(title: "Разрешение", symbol: "checkmark", color: Color(hex: 0x8E8E93),
+                        SettingsLabel(title: "Разрешение", symbol: "checkmark.seal.fill", color: Tint.mint,
                                       value: notifStatus == .authorized ? "Включено" : "Не запрошено")
                     }
                 } header: {
@@ -131,13 +105,13 @@ struct SettingsView: View {
                     NavigationLink {
                         AppearanceView(embedded: true)
                     } label: {
-                        SettingsLabel(title: "Тема", symbol: "paintpalette.fill", color: Color(hex: 0xA34BE0),
+                        SettingsLabel(title: "Тема", symbol: "paintpalette.fill", color: Tint.violet,
                                       value: theme.title)
                     }
                     NavigationLink {
                         AppearanceView(embedded: true)
                     } label: {
-                        SettingsLabel(title: "Значок приложения", symbol: "app.fill", color: Color(hex: 0x5856D6),
+                        SettingsLabel(title: "Значок приложения", symbol: "apps.iphone", color: Tint.indigo,
                                       value: iconFollows ? "Как у темы"
                                         : (AppTheme(rawValue: iconRaw) ?? .midnight).title)
                     }
@@ -146,14 +120,14 @@ struct SettingsView: View {
 
                 Section {
                     Button { exportBackup() } label: {
-                        SettingsLabel(title: "Резервная копия", symbol: "arrow.down.doc.fill", color: Color(hex: 0x0A84FF),
+                        SettingsLabel(title: "Резервная копия", symbol: "externaldrive.fill", color: Tint.sky,
                                       subtitle: lastBackup > 0
                                         ? "последняя \(Date(timeIntervalSince1970: lastBackup).dayMonth)"
                                         : "ещё не делалась")
                     }
                     Button { showPicker = true } label: {
-                        SettingsLabel(title: "Восстановить из копии", symbol: "arrow.counterclockwise",
-                                      color: Color(hex: 0x30B0C7))
+                        SettingsLabel(title: "Восстановить из копии", symbol: "clock.arrow.circlepath",
+                                      color: Tint.teal)
                     }
                 } header: {
                     Text("Данные")

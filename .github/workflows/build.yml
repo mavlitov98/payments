@@ -3,7 +3,16 @@ name: Build IPA
 on:
   push:
     branches: [main]
+    paths-ignore: ['**/*.md']
   workflow_dispatch:
+
+# Новый пуш отменяет ещё идущую сборку прошлого коммита
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  XCODEGEN_VERSION: "2.49.1"
 
 jobs:
   build:
@@ -13,6 +22,7 @@ jobs:
       matrix:
         os: [macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
@@ -25,11 +35,24 @@ jobs:
           xcodebuild -version
           xcodebuild -showsdks | grep -i iphoneos
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      # Готовая сборка XcodeGen вместо brew: brew на Intel компилировал её ~6,5 минут
+      - name: Cache XcodeGen
+        id: xcodegen-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/xcodegen
+          key: xcodegen-${{ env.XCODEGEN_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Download XcodeGen
+        if: steps.xcodegen-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o /tmp/xcodegen.zip \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          unzip -q /tmp/xcodegen.zip -d /tmp/xg
+          mv /tmp/xg/xcodegen ~/xcodegen
 
       - name: Generate project
-        run: xcodegen generate
+        run: ~/xcodegen/bin/xcodegen generate
 
       - name: Build (unsigned)
         run: |
@@ -40,6 +63,9 @@ jobs:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            DEBUG_INFORMATION_FORMAT=dwarf \
             build | tail -200
 
       - name: Ad-hoc sign with entitlements (App Group for widgets)

@@ -59,16 +59,16 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("Платежи", systemImage: "creditcard.fill", value: AppTab.payments) {
+            Tab("Платежи", image: "TabPayments", value: AppTab.payments) {
                 PaymentsView(month: $month)
             }
-            Tab("Кредиты", systemImage: "building.columns.fill", value: AppTab.credits) {
+            Tab("Кредиты", image: "TabCredits", value: AppTab.credits) {
                 CreditsView()
             }
-            Tab("Долги", systemImage: "arrow.left.arrow.right", value: AppTab.debts) {
+            Tab("Долги", image: "TabDebts", value: AppTab.debts) {
                 DebtsView()
             }
-            Tab("Расходы", systemImage: "chart.bar.fill", value: AppTab.expenses) {
+            Tab("Расходы", image: "TabExpenses", value: AppTab.expenses) {
                 ExpensesView(month: $month)
             }
             // Отдельная круглая стеклянная кнопка «+» справа от панели вкладок
@@ -114,6 +114,7 @@ struct RootView: View {
         }
         .task {
             PaymentActions.migrateIfNeeded(ctx)
+            Ledger.migrateBalanceSnapshots(ctx)
             WidgetSync.applyPending(ctx)
             await Reminders.requestAuthorization()
             Reminders.refresh(ctx)

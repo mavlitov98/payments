@@ -20,7 +20,7 @@ struct CreditsView: View {
                                  title: "Кредиты")
 
                     if credits.isEmpty {
-                        EmptyCard(symbol: "building.columns",
+                        EmptyCard(symbol: "building.columns.fill",
                                   title: "Кредитов нет",
                                   text: "Добавь платёж и включи «Есть дата окончания», чтобы он стал кредитом")
                     } else {
@@ -216,7 +216,7 @@ struct CreditDetailView: View {
     @State private var confirmApply = false
     @State private var appliedNote: String?
 
-    private var paid: Int { records.filter { $0.paymentID == payment.id }.count }
+    private var paid: Int { Ledger(payments: [payment], records: records).paidCount(payment) }
 
     var body: some View {
         let paidCount = paid
@@ -367,19 +367,7 @@ struct CreditDetailView: View {
                 }
                 .pickerStyle(.segmented)
 
-                HStack(spacing: 6) {
-                    Text(regular ? "Сверх платежа" : "Сумма")
-                    Spacer()
-                    TextField("0", text: $lumpText)
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
-                        .font(.title3.weight(.semibold))
-                        .monospacedDigit()
-                    Text("₽").font(.title3).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 52)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.08)))
+                AmountField(title: regular ? "Сверх платежа" : "Сумма", text: $lumpText)
 
                 Picker("Что уменьшить", selection: $mode) {
                     ForEach(RepayMode.allCases) { Text($0.title).tag($0) }

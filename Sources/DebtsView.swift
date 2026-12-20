@@ -213,7 +213,7 @@ struct DebtAvatar: View {
     let colorIndex: Int
     var size: CGFloat = 44
 
-    static let palette: [UInt32] = [0x5B95FF, 0x34C759, 0xBF5AF2, 0xFF9F0A, 0xFF5A8A, 0x30D5C8, 0xFFD60A, 0x8E9CFF]
+    static let palette: [UInt32] = [0x6EA8FF, 0x5EE38A, 0xC99BFF, 0xFFB547, 0xFF8DC4, 0x55E6CF, 0xFFD95A, 0xA2A4FF]
 
     init(person: DebtPerson, size: CGFloat = 44) {
         name = person.name
@@ -239,15 +239,14 @@ struct DebtAvatar: View {
     var body: some View {
         let color = Self.color(name: name, index: colorIndex)
         ZStack {
-            Circle().fill(color.opacity(0.28))
+            GlassTileBackground(shape: Circle(), color: color, size: size)
             if let symbol = DebtIcon.symbol(for: icon) {
-                Image(systemName: symbol)
-                    .font(.system(size: size * 0.42, weight: .semibold))
-                    .foregroundStyle(color)
+                GlowGlyph(symbol: symbol, color: color, size: size * 0.95)
             } else {
                 Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
                     .font(.system(size: size * 0.4, weight: .bold))
                     .foregroundStyle(color)
+                    .shadow(color: color.opacity(0.6), radius: size * 0.11)
             }
         }
         .frame(width: size, height: size)
@@ -644,21 +643,9 @@ struct DebtEntryEditor: View {
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 0, leading: 1, bottom: 0, trailing: 1))
 
-                    VStack(spacing: 10) {
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            TextField("0", text: $amount)
-                                .keyboardType(.decimalPad)
-                                .multilineTextAlignment(.center)
-                                .font(.system(size: 44, weight: .bold))
-                                .foregroundStyle(color)
-                                .fixedSize()
-                            Text("₽").font(.title).foregroundStyle(.secondary)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 4, trailing: 0))
+                    AmountField(text: $amount, color: color)
+                        .amountRow()
+                        .padding(.top, 10)
                 }
 
                 Section {

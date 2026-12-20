@@ -176,13 +176,12 @@ struct EmptyCard: View {
     let symbol: String
     let title: String
     let text: String
+    var color: Color = Tint.azure
 
     var body: some View {
         VStack(spacing: 8) {
-            Image(systemName: symbol)
-                .font(.system(size: 30, weight: .regular))
-                .foregroundStyle(.secondary)
-                .padding(.bottom, 4)
+            SymbolTile(symbol: symbol, color: color, size: 60)
+                .padding(.bottom, 6)
             Text(title).font(.headline)
             Text(text)
                 .font(.subheadline)
@@ -325,5 +324,133 @@ extension View {
     /// Полупрозрачный фон строк Form в стиле приложения
     func glassRows() -> some View {
         listRowBackground(Color.white.opacity(0.07))
+    }
+}
+
+// MARK: - Поля ввода сумм
+
+/// Рамка поля для чисел: видно, что сюда вводят; при вводе подсвечивается цветом темы
+struct NumberFieldBox: ViewModifier {
+    let focused: Bool
+    var radius: CGFloat = 12
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content
+            .background(shape.fill(.white.opacity(focused ? 0.11 : 0.07)))
+            .overlay(shape.strokeBorder(focused ? accentBlue : .white.opacity(0.16), lineWidth: focused ? 1.5 : 1))
+            .shadow(color: focused ? accentBlue.opacity(0.35) : .clear, radius: 8)
+            .animation(.snappy(duration: 0.2), value: focused)
+    }
+}
+
+extension View {
+    /// Строка Form без своего фона и отступов: карточку рисует само содержимое (AmountField)
+    func amountRow() -> some View {
+        listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets())
+    }
+
+    func numberFieldBox(focused: Bool, radius: CGFloat = 12) -> some View {
+        modifier(NumberFieldBox(focused: focused, radius: radius))
+    }
+}
+
+/// Главная сумма формы — отдельная карточка: подпись, крупное число и ₽.
+/// При вводе подсвечивается вся карточка; нажатие в любом месте начинает ввод.
+/// В Form ставится отдельной секцией с `.amountRow()`.
+struct AmountField: View {
+    var title: String = "Сумма"
+    @Binding var text: String
+    var color: Color = .white
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(focused ? accentBlue : .secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                TextField("0", text: $text)
+                    .keyboardType(.decimalPad)
+                    .font(.system(size: 34, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(color)
+                    .focused($focused)
+                Text("₽")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture { focused = true }
+        .background {
+            RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white.opacity(0.07))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(focused ? accentBlue : .clear, lineWidth: 1.5)
+        }
+        .shadow(color: focused ? accentBlue.opacity(0.35) : .clear, radius: 10)
+        .animation(.snappy(duration: 0.2), value: focused)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(title)
+    }
+}
+
+/// Небольшое числовое поле в строке формы (ставка, остаток, доход): рамка, число и единица внутри
+struct InlineNumberField: View {
+    var placeholder: String = "0"
+    @Binding var text: String
+    let unit: String
+    var minWidth: CGFloat = 96
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            TextField(placeholder, text: $text)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .font(.body.weight(.semibold))
+                .monospacedDigit()
+                .focused($focused)
+            Text(unit).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 10)
+        .frame(minWidth: minWidth, minHeight: 40)
+        .fixedSize(horizontal: true, vertical: false)
+        .contentShape(Rectangle())
+        .onTapGesture { focused = true }
+        .numberFieldBox(focused: focused, radius: 10)
+    }
+}
+
+/// То же поле, но для числового значения (доходы)
+struct InlineValueField: View {
+    @Binding var value: Double
+    let unit: String
+    var minWidth: CGFloat = 120
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            TextField("0", value: $value, format: .number.precision(.fractionLength(0...2)))
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .font(.body.weight(.semibold))
+                .monospacedDigit()
+                .focused($focused)
+            Text(unit).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 10)
+        .frame(minWidth: minWidth, minHeight: 40)
+        .fixedSize(horizontal: true, vertical: false)
+        .contentShape(Rectangle())
+        .onTapGesture { focused = true }
+        .numberFieldBox(focused: focused, radius: 10)
     }
 }
