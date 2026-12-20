@@ -345,11 +345,11 @@ struct NumberFieldBox: ViewModifier {
 }
 
 extension View {
-    /// Строка Form без своего фона и отступов: карточку рисует само содержимое (AmountField)
-    func amountRow() -> some View {
-        listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+    /// Поле суммы как заголовок секции Form: без отступов, регистра и обрезки углов
+    func amountHeader() -> some View {
+        textCase(nil)
             .listRowInsets(EdgeInsets())
+            .padding(.bottom, 10)
     }
 
     func numberFieldBox(focused: Bool, radius: CGFloat = 12) -> some View {
@@ -357,14 +357,43 @@ extension View {
     }
 }
 
+/// Сумма для поля ввода: только цифры и одна запятая, не больше двух знаков после неё,
+/// без лишних нулей впереди, тысячи разделены неразрывным пробелом: 1 000, 10 000, 35 437,13
+func groupedAmount(_ raw: String) -> String {
+    var whole = "", frac = ""
+    var comma = false
+    for ch in raw {
+        if ch.isASCII, ch.isNumber {
+            if comma { if frac.count < 2 { frac.append(ch) } } else { whole.append(ch) }
+        } else if (ch == "," || ch == "."), !comma {
+            comma = true
+        }
+    }
+    while whole.count > 1, whole.hasPrefix("0") { whole.removeFirst() }
+    if whole.isEmpty, comma { whole = "0" }
+    whole = String(whole.prefix(10))
+    var grouped = ""
+    for (i, ch) in whole.reversed().enumerated() {
+        if i > 0, i % 3 == 0 { grouped.append("\u{00A0}") }
+        grouped.append(ch)
+    }
+    grouped = String(grouped.reversed())
+    return comma ? grouped + "," + frac : grouped
+}
+
 /// Главная сумма формы — отдельная карточка: подпись, крупное число и ₽.
-/// При вводе подсвечивается вся карточка; нажатие в любом месте начинает ввод.
-/// В Form ставится отдельной секцией с `.amountRow()`.
+/// Тысячи разделяются пробелом, цифры появляются и исчезают с анимацией.
+/// При вводе карточка обводится цветом темы; нажатие в любом месте начинает ввод.
+/// В Form ставится заголовком секции через `.amountHeader()`: заголовки не обрезаются
+/// скруглением секции, поэтому рамка ровная по всем углам.
 struct AmountField: View {
     var title: String = "Сумма"
     @Binding var text: String
     var color: Color = .white
     @FocusState private var focused: Bool
+
+    private let numberFont = Font.system(size: 34, weight: .bold)
+    private let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -372,33 +401,45 @@ struct AmountField: View {
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(focused ? accentBlue : .secondary)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                TextField("0", text: $text)
-                    .keyboardType(.decimalPad)
-                    .font(.system(size: 34, weight: .bold))
+                // Видимое число с анимацией цифр; поверх — настоящее поле с прозрачным текстом,
+                // от него остаются курсор и клавиатура
+                Text(text.isEmpty ? "0" : text)
+                    .font(numberFont)
                     .monospacedDigit()
-                    .foregroundStyle(color)
-                    .focused($focused)
+                    .foregroundStyle(text.isEmpty ? Color.white.opacity(0.25) : color)
+                    .contentTransition(.numericText())
+                    .animation(.snappy(duration: 0.25), value: text)
+                    .accessibilityHidden(true)
+                    .overlay(alignment: .leading) {
+                        TextField("", text: $text)
+                            .keyboardType(.decimalPad)
+                            .font(numberFont)
+                            .monospacedDigit()
+                            .foregroundStyle(.clear)
+                            .tint(accentBlue)
+                            .focused($focused)
+                            .padding(.trailing, -60)
+                            .accessibilityLabel(title)
+                    }
                 Text("₽")
                     .font(.system(size: 26, weight: .semibold))
                     .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
+        .contentShape(shape)
         .onTapGesture { focused = true }
-        .background {
-            RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white.opacity(0.07))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(focused ? accentBlue : .clear, lineWidth: 1.5)
-        }
-        .shadow(color: focused ? accentBlue.opacity(0.35) : .clear, radius: 10)
+        .background(shape.fill(.white.opacity(focused ? 0.1 : 0.07)))
+        .overlay(shape.strokeBorder(focused ? accentBlue : .clear, lineWidth: 1.5))
         .animation(.snappy(duration: 0.2), value: focused)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(title)
+        .onAppear { text = groupedAmount(text) }
+        .onChange(of: text) { _, new in
+            let g = groupedAmount(new)
+            if g != new { text = g }
+        }
     }
 }
 
@@ -452,5 +493,45 @@ struct InlineValueField: View {
         .contentShape(Rectangle())
         .onTapGesture { focused = true }
         .numberFieldBox(focused: focused, radius: 10)
+    }
+}
+
+/// Переключатель «один из нескольких» цвета темы (системный сегментный цвет темы не берёт).
+/// Выбранный вариант — подложка цвета темы, она плавно переезжает между вариантами.
+struct ThemeSegmented<Value: Hashable>: View {
+    @Binding var selection: Value
+    let options: [(value: Value, title: String)]
+    @Namespace private var ns
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(options.indices, id: \.self) { i in
+                let option = options[i]
+                let on = option.value == selection
+                Button {
+                    withAnimation(.snappy(duration: 0.25)) { selection = option.value }
+                } label: {
+                    Text(option.title)
+                        .font(.subheadline.weight(on ? .semibold : .medium))
+                        .foregroundStyle(on ? Color(hex: 0x0C0D10) : .white.opacity(0.75))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .background {
+                            if on {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(accentBlue)
+                                    .matchedGeometryEffect(id: "selection", in: ns)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.08)))
     }
 }

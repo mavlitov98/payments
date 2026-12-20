@@ -78,10 +78,6 @@ struct PaymentEditor: View {
                 .glassRows()
 
                 Section {
-                    AmountField(text: $amount).amountRow()
-                }
-
-                Section {
                     DatePicker(monthly ? "Первый платёж" : "Дата платежа",
                                selection: $date, displayedComponents: .date)
                     Toggle("Каждый месяц", isOn: $monthly.animation(.snappy))
@@ -108,6 +104,8 @@ struct PaymentEditor: View {
                             }
                         }
                     }
+                } header: {
+                    AmountField(text: $amount).amountHeader()
                 } footer: {
                     if let scheduleSummary {
                         Text(scheduleSummary)

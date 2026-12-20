@@ -642,10 +642,6 @@ struct DebtEntryEditor: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 0, leading: 1, bottom: 0, trailing: 1))
-
-                    AmountField(text: $amount, color: color)
-                        .amountRow()
-                        .padding(.top, 10)
                 }
 
                 Section {
@@ -685,6 +681,8 @@ struct DebtEntryEditor: View {
                     }
                     TextField("За что (необязательно)", text: $note)
                     DatePicker("Дата", selection: $date, displayedComponents: .date)
+                } header: {
+                    AmountField(text: $amount, color: color).amountHeader()
                 }
                 .glassRows()
 

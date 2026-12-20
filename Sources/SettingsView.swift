@@ -180,6 +180,8 @@ struct SettingsView: View {
                 Text(message ?? "")
             }
         }
+        // Лист не получает цвет темы от вкладок: задаём сами, чтобы тогл и «Готово» были цвета темы
+        .tint(theme.accent)
     }
 
     private var versionText: String {

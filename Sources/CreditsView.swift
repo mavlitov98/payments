@@ -361,18 +361,13 @@ struct CreditDetailView: View {
                 .padding(.horizontal, 4)
 
             VStack(alignment: .leading, spacing: 16) {
-                Picker("Как вносить", selection: $regular) {
-                    Text("Разово").tag(false)
-                    Text("Каждый месяц").tag(true)
-                }
-                .pickerStyle(.segmented)
+                ThemeSegmented(selection: $regular,
+                               options: [(value: false, title: "Разово"), (value: true, title: "Каждый месяц")])
 
                 AmountField(title: regular ? "Сверх платежа" : "Сумма", text: $lumpText)
 
-                Picker("Что уменьшить", selection: $mode) {
-                    ForEach(RepayMode.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
+                ThemeSegmented(selection: $mode,
+                               options: RepayMode.allCases.map { (value: $0, title: $0.title) })
 
                 if hasInput && r > 0 {
                     VStack(spacing: 10) {

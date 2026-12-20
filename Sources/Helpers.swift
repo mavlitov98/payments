@@ -32,6 +32,7 @@ func ruDays(_ n: Int) -> String {
 func parseAmount(_ s: String) -> Double? {
     let cleaned = s.replacingOccurrences(of: " ", with: "")
         .replacingOccurrences(of: "\u{00A0}", with: "")
+        .replacingOccurrences(of: "\u{202F}", with: "")
         .replacingOccurrences(of: ",", with: ".")
     guard let v = Double(cleaned), v > 0 else { return nil }
     return v
@@ -138,6 +139,7 @@ func termText(_ months: Int) -> String {
 func parseNumber(_ s: String) -> Double? {
     let cleaned = s.replacingOccurrences(of: " ", with: "")
         .replacingOccurrences(of: "\u{00A0}", with: "")
+        .replacingOccurrences(of: "\u{202F}", with: "")
         .replacingOccurrences(of: ",", with: ".")
     guard let v = Double(cleaned), v >= 0 else { return nil }
     return v

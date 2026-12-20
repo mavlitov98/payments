@@ -167,15 +167,13 @@ struct ExpenseEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    AmountField(text: $amount).amountRow()
-                }
-
-                Section {
                     HStack(spacing: 12) {
                         SymbolTile(symbol: category.symbol, color: category.color, size: 34)
                         TextField("Комментарий (необязательно)", text: $note)
                             .font(.body.weight(.medium))
                     }
+                } header: {
+                    AmountField(text: $amount).amountHeader()
                 }
                 .glassRows()
 

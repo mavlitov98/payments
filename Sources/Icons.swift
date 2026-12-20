@@ -272,7 +272,17 @@ struct GlassTileBackground<S: InsettableShape>: View {
             shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.30), .white.opacity(0.07)],
                                               startPoint: .top, endPoint: .bottom), lineWidth: 1)
         }
-        .shadow(color: .black.opacity(0.35), radius: size * 0.14, y: size * 0.08)
+    }
+}
+
+/// Прогрев символов категорий при запуске: первая загрузка SF Symbols идёт не в момент открытия окна
+enum SymbolWarmup {
+    static func run() {
+        let names = Set(ExpenseCategory.allCases.map(\.symbol) + PaymentCategory.allCases.map(\.symbol))
+        Task.detached(priority: .utility) {
+            let config = UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)
+            for n in names { _ = UIImage(systemName: n, withConfiguration: config) }
+        }
     }
 }
 
@@ -302,6 +312,9 @@ struct SymbolTile: View {
             GlowGlyph(symbol: symbol, color: color, size: size)
         }
         .frame(width: size, height: size)
+        // Плитка рисуется одним слоем через Metal: свечение глифа не пересчитывается
+        // отдельным проходом на каждой из десятков плиток (иначе окно категорий открывалось с фризом)
+        .drawingGroup()
     }
 }
 

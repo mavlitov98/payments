@@ -196,7 +196,7 @@ struct SummaryCard: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.14))
                     Capsule()
-                        .fill(LinearGradient(colors: [accentBlue, .green], startPoint: .leading, endPoint: .trailing))
+                        .fill(accentBlue)
                         .frame(width: total > 0 ? geo.size.width * paid / total : 0)
                 }
             }

@@ -102,18 +102,22 @@ struct RootView: View {
         }
         .sheet(isPresented: $addPayment) {
             PaymentEditor(payment: nil, suggestedMonth: month, suggestedDate: addPaymentDate, asCredit: addAsCredit)
+                .tint(AppTheme.current.accent)
         }
         .sheet(isPresented: $addExpense) {
             ExpenseEditor(expense: nil, category: expenseCategory)
+                .tint(AppTheme.current.accent)
         }
         .sheet(isPresented: $addDebt) {
             DebtEntryEditor(person: nil, gave: debtGave, entry: nil)
+                .tint(AppTheme.current.accent)
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
         }
         .task {
             PaymentActions.migrateIfNeeded(ctx)
+            SymbolWarmup.run()
             Ledger.migrateBalanceSnapshots(ctx)
             WidgetSync.applyPending(ctx)
             await Reminders.requestAuthorization()
