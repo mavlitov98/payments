@@ -251,6 +251,9 @@ enum Tint {
     static let gold = Color(hex: 0xFFCF70), magenta = Color(hex: 0xF08CFF), rose = Color(hex: 0xFF8A9A)
     static let peach = Color(hex: 0xFFC08A), aqua = Color(hex: 0x6BF0E4), azure = Color(hex: 0x8FB8FF)
     static let sun = Color(hex: 0xFFE27A), brown = Color(hex: 0xE0B48A), mint = Color(hex: 0x7FF0C0)
+    static let latte = Color(hex: 0xD9B99B), ocean = Color(hex: 0x5FB4FF), steel = Color(hex: 0x9FB6CC)
+    static let ice = Color(hex: 0xA8E8FF), tangerine = Color(hex: 0xFF9A4D), berry = Color(hex: 0xFF7FB0)
+    static let lavender = Color(hex: 0xB8A6FF), olive = Color(hex: 0xC6D98A), plum = Color(hex: 0xE09BE8)
 }
 
 // MARK: - Плитки-значки (стекло)
