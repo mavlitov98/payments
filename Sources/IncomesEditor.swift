@@ -5,7 +5,7 @@ import SwiftData
 struct IncomesEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var ctx
-    @Query(sort: \Income.day) private var incomes: [Income]
+    @Query(sort: [SortDescriptor(\Income.day), SortDescriptor(\Income.createdAt)]) private var incomes: [Income]
     /// true — экран внутри «Настроек» (без своей навигации и кнопки «Готово»)
     var embedded = false
 
@@ -33,9 +33,10 @@ struct IncomesEditor: View {
             VStack(alignment: .leading, spacing: 16) {
                 summary
 
-                ForEach(incomes) { income in
+                ForEach(incomes, id: \.persistentModelID) { income in
                     IncomeCard(income: income) {
                         withAnimation(.snappy) { ctx.delete(income) }
+                        try? ctx.save()
                     }
                     .transition(.asymmetric(insertion: .scale(scale: 0.96).combined(with: .opacity),
                                             removal: .opacity))
@@ -47,6 +48,8 @@ struct IncomesEditor: View {
                         ctx.insert(Income(name: isFirst ? "Аванс" : "Зарплата",
                                           day: isFirst ? 10 : 25, amount: 0))
                     }
+                    // Сразу сохраняем: у новой записи постоянный идентификатор, список не путает карточки
+                    try? ctx.save()
                 } label: {
                     Label("Добавить доход", systemImage: "plus")
                         .font(.body.weight(.semibold))
@@ -80,12 +83,11 @@ struct IncomesEditor: View {
                 .monospacedDigit()
                 .contentTransition(.numericText())
                 .animation(.snappy, value: total)
-            Text(incomes.isEmpty
-                 ? "Добавь аванс и зарплату — покажу, какие платежи оплачивать из какого дохода"
-                 : incomes.map { "\($0.name.isEmpty ? "доход" : $0.name.lowercased()) \($0.day)-го" }
-                    .joined(separator: " · "))
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            if incomes.isEmpty {
+                Text("Добавь аванс и зарплату — покажу, какие платежи оплачивать из какого дохода")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding(.horizontal, 4)
         .padding(.top, 8)
@@ -136,41 +138,57 @@ private struct IncomeCard: View {
     }
 }
 
-/// Лента чисел 1…31: выбранное — цвета темы, при выборе лента подъезжает к нему
+/// Лента чисел 1…31 как колесо будильника: число по центру — выбранное,
+/// лента защёлкивается на числах и щёлкает на каждом
 private struct DayStrip: View {
     @Binding var day: Int
+    @State private var centered: Int?
+
+    private let cell: CGFloat = 44
+    private let gap: CGFloat = 6
+
+    init(day: Binding<Int>) {
+        _day = day
+        _centered = State(initialValue: day.wrappedValue)
+    }
 
     var body: some View {
-        ScrollViewReader { proxy in
+        GeometryReader { geo in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: gap) {
                     ForEach(1...31, id: \.self) { d in
                         let on = d == day
-                        Button {
-                            withAnimation(.snappy(duration: 0.25)) {
-                                day = d
-                                proxy.scrollTo(d, anchor: .center)
+                        Text("\(d)")
+                            .font(.body.weight(on ? .bold : .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(on ? Color(hex: 0x0C0D10) : .white.opacity(0.75))
+                            .frame(width: cell, height: cell)
+                            .background(RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                .fill(on ? accentBlue : .white.opacity(0.07)))
+                            .contentShape(Rectangle())
+                            .onTapGesture { withAnimation(.snappy(duration: 0.3)) { centered = d } }
+                            .scrollTransition(.interactive, axis: .horizontal) { view, phase in
+                                view.scaleEffect(1 - abs(phase.value) * 0.18)
+                                    .opacity(1 - abs(phase.value) * 0.55)
                             }
-                        } label: {
-                            Text("\(d)")
-                                .font(.subheadline.weight(on ? .bold : .medium))
-                                .monospacedDigit()
-                                .foregroundStyle(on ? Color(hex: 0x0C0D10) : .white.opacity(0.7))
-                                .frame(width: 40, height: 40)
-                                .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(on ? accentBlue : .white.opacity(0.07)))
-                        }
-                        .buttonStyle(.plain)
-                        .id(d)
-                        .accessibilityLabel("\(d)-е число")
-                        .accessibilityAddTraits(on ? .isSelected : [])
+                            .id(d)
+                            .accessibilityLabel("\(d)-е число")
+                            .accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
+                .scrollTargetLayout()
             }
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.06),
-                                         .init(color: .black, location: 0.94), .init(color: .clear, location: 1)],
-                                 startPoint: .leading, endPoint: .trailing))
-            .onAppear { proxy.scrollTo(day, anchor: .center) }
+            // Поля по краям, чтобы и 1, и 31 вставали по центру
+            .safeAreaPadding(.horizontal, max(0, (geo.size.width - cell) / 2))
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $centered, anchor: .center)
+        }
+        .frame(height: cell)
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
+                                     .init(color: .black, location: 0.88), .init(color: .clear, location: 1)],
+                             startPoint: .leading, endPoint: .trailing))
+        .onChange(of: centered) { _, d in
+            if let d, d != day { withAnimation(.snappy(duration: 0.15)) { day = d } }
         }
         .sensoryFeedback(.selection, trigger: day)
     }

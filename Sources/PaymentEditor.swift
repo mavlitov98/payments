@@ -65,6 +65,25 @@ struct PaymentEditor: View {
         return "Всего \(count) \(ruPayments(count)) на \(total.rub)"
     }
 
+    /// Ставка и остаток долга — две карточки в стиле поля суммы
+    private var creditBlock: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Кредит")
+                .font(.headline)
+                .foregroundStyle(.primary)
+                .padding(.horizontal, 4)
+            HStack(spacing: 10) {
+                SmallAmountField(title: "Ставка, годовых", text: $rateText, unit: "%")
+                SmallAmountField(title: "Остаток долга", placeholder: "авто", text: $balanceText, unit: "₽")
+            }
+            Text("Остаток — из приложения банка, если хочешь точнее")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+        }
+        .padding(.top, 8)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -86,22 +105,6 @@ struct PaymentEditor: View {
                         if hasEnd {
                             DatePicker("Последний платёж", selection: $endDate,
                                        in: date..., displayedComponents: .date)
-                            HStack(spacing: 6) {
-                                Text("Ставка")
-                                Spacer()
-                                InlineNumberField(text: $rateText, unit: "%", minWidth: 80)
-                                Text("годовых").foregroundStyle(.secondary)
-                            }
-                            HStack(spacing: 6) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Остаток долга")
-                                    Text("из приложения банка, необязательно")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                InlineNumberField(placeholder: "авто", text: $balanceText, unit: "₽", minWidth: 110)
-                            }
                         }
                     }
                 } header: {
@@ -122,6 +125,11 @@ struct PaymentEditor: View {
                         Text("За 1 день").tag(1)
                         Text("За 3 дня").tag(3)
                         Text("За неделю").tag(7)
+                    }
+                } header: {
+                    // Блок «Кредит» — над напоминанием, только для платежа с датой окончания
+                    if monthly && hasEnd {
+                        creditBlock.amountHeader()
                     }
                 } footer: {
                     if remind >= 0 { Text("Уведомление придёт в \(Reminders.hour):00. Время меняется в настройках.") }
@@ -214,7 +222,7 @@ struct PaymentEditor: View {
         let img = icon == "custom" ? image : nil
         let end: Date? = monthly && hasEnd ? endDate.noon : nil
         let rate = end == nil ? 0 : (parseNumber(rateText) ?? 0)
-        let balanceChanged = balanceText != initialBalanceText
+        let balanceChanged = parseAmount(balanceText) != parseAmount(initialBalanceText)
         let manualBalance = end == nil ? nil : parseAmount(balanceText)
         if let p = payment {
             p.interestRate = rate

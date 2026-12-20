@@ -535,3 +535,64 @@ struct ThemeSegmented<Value: Hashable>: View {
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.08)))
     }
 }
+
+/// Небольшое поле числа в стиле AmountField: подпись сверху, число крупно, анимация цифр
+struct SmallAmountField: View {
+    let title: String
+    var placeholder: String = "0"
+    @Binding var text: String
+    let unit: String
+    @FocusState private var focused: Bool
+
+    private let numberFont = Font.system(size: 24, weight: .bold)
+    private let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(focused ? accentBlue : .secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(text.isEmpty ? placeholder : text)
+                    .font(numberFont)
+                    .monospacedDigit()
+                    .foregroundStyle(text.isEmpty ? Color.white.opacity(0.25) : .white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .contentTransition(.numericText())
+                    .animation(.snappy(duration: 0.25), value: text)
+                    .accessibilityHidden(true)
+                    .overlay(alignment: .leading) {
+                        TextField("", text: $text)
+                            .keyboardType(.decimalPad)
+                            .font(numberFont)
+                            .monospacedDigit()
+                            .foregroundStyle(.clear)
+                            .tint(accentBlue)
+                            .focused($focused)
+                            .padding(.trailing, -40)
+                            .accessibilityLabel(title)
+                    }
+                Text(unit)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(shape)
+        .onTapGesture { focused = true }
+        .background(shape.fill(.white.opacity(focused ? 0.1 : 0.07)))
+        .overlay(shape.strokeBorder(focused ? accentBlue : .clear, lineWidth: 1.5))
+        .animation(.snappy(duration: 0.2), value: focused)
+        .onAppear { text = groupedAmount(text) }
+        .onChange(of: text) { _, new in
+            let g = groupedAmount(new)
+            if g != new { text = g }
+        }
+    }
+}
