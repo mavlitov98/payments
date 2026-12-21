@@ -187,8 +187,7 @@ struct SettingsView: View {
     private var versionText: String {
         let info = Bundle.main.infoDictionary
         let v = info?["CFBundleShortVersionString"] as? String ?? "1.0"
-        let b = info?["CFBundleVersion"] as? String ?? "1"
-        return "Платежи \(v), сборка \(b)"
+        return "Платежи \(v)"
     }
 
     private func refreshStatus() async {
