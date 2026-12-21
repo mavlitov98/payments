@@ -18,7 +18,8 @@ version = info["CFBundleShortVersionString"]
 url = f"https://github.com/{repo}/releases/download/{tag}/Platezhi.ipa"
 date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 size = os.path.getsize(ipa)
-icon = f"https://raw.githubusercontent.com/{repo}/main/Resources/Assets.xcassets/AppIcon.appiconset/icon.png"
+# Ссылка привязана к тегу: новая версия даёт новый адрес, и SideStore не держит старую картинку из кэша
+icon = f"https://raw.githubusercontent.com/{repo}/{tag}/Resources/Assets.xcassets/AppIcon.appiconset/icon.png"
 about = "Учёт кредитов, платежей, долгов и расходов. Данные хранятся только на телефоне."
 
 source = {
