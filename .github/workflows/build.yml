@@ -19,12 +19,7 @@ permissions:
 
 jobs:
   build:
-    # Две очереди сразу: если Apple Silicon занят, соберёт Intel (и наоборот)
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, macos-15-intel]
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +33,7 @@ jobs:
           xcodebuild -version
           xcodebuild -showsdks | grep -i iphoneos
 
-      # Готовая сборка XcodeGen вместо brew: brew на Intel компилировал её ~6,5 минут
+      # Готовая сборка XcodeGen вместо brew: brew может компилировать её несколько минут
       - name: Cache XcodeGen
         id: xcodegen-cache
         uses: actions/cache@v4
@@ -88,11 +83,10 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Platezhi-ipa-${{ matrix.os }}
+          name: Platezhi-ipa
           path: Platezhi.ipa
 
-      # Обновление для SideStore. Публикует та машина, что собрала первой:
-      # тег создаётся атомарно, вторая увидит его и пропустит шаг
+      # Обновление для SideStore: IPA и файл источника в Releases
       - name: Publish release for SideStore
         if: github.ref == 'refs/heads/main'
         env:
@@ -100,15 +94,12 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: v1.0.${{ github.run_number }}
         run: |
-          if ! gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent; then
-            gh api "repos/$GH_REPO/git/ref/tags/$TAG" --silent || exit 1
-            # При перезапуске сборки тег уже есть, а релиза может не быть
-            if [ "$GITHUB_RUN_ATTEMPT" = 1 ] || gh release view "$TAG" >/dev/null 2>&1; then
-              echo "$TAG уже публикует другая машина"
-              exit 0
-            fi
+          # При перезапуске сборки релиз уже может быть
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG уже опубликован"
+            exit 0
           fi
           NOTES=$(git log -1 --format=%s)
           python3 scripts/make_source.py Platezhi.ipa "$GH_REPO" "$TAG" "$NOTES" apps.json
-          gh release create "$TAG" Platezhi.ipa apps.json --verify-tag --latest \
+          gh release create "$TAG" Platezhi.ipa apps.json --target "$GITHUB_SHA" --latest \
             --title "Платежи ${TAG#v}" --notes "$NOTES"
