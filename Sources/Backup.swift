@@ -45,6 +45,14 @@ enum Backup {
         (try? ctx.fetch(FetchDescriptor<T>())) ?? []
     }
 
+    /// Нечего сохранять: ни одной записи
+    static func isEmpty(_ ctx: ModelContext) -> Bool {
+        func none<T: PersistentModel>(_ type: T.Type) -> Bool {
+            (try? ctx.fetchCount(FetchDescriptor<T>())) ?? 0 == 0
+        }
+        return none(Payment.self) && none(Income.self) && none(Expense.self) && none(DebtPerson.self)
+    }
+
     static func make(_ ctx: ModelContext) throws -> Data {
         var f = BackupFile()
         f.payments = all(ctx, Payment.self).map {

@@ -117,6 +117,7 @@ struct RootView: View {
                 }
             } else if p == .background {
                 WidgetSync.update(ctx)
+                AutoBackup.run(ctx)
             }
         }
         .onChange(of: themeRaw) { _, _ in WidgetSync.update(ctx) }

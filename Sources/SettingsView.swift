@@ -41,10 +41,17 @@ struct SettingsView: View {
     @AppStorage(AppTheme.iconKey) private var iconRaw = AppTheme.midnight.rawValue
     @AppStorage(Backup.lastBackupKey) private var lastBackup: Double = 0
 
+    @AppStorage(AutoBackup.folderKey) private var autoFolder: Data?
+    @AppStorage(AutoBackup.folderNameKey) private var autoFolderName = ""
+    @AppStorage(AutoBackup.lastKey) private var autoLast: Double = 0
+    @AppStorage(AutoBackup.failedKey) private var autoFailed = false
+
     @State private var notifStatus: UNAuthorizationStatus = .notDetermined
     @State private var exportDoc: BackupDocument?
     @State private var showExporter = false
     @State private var showPicker = false
+    /// Один выбор файлов на экран: папка для автокопии или файл для восстановления
+    @State private var pickingFolder = false
     @State private var restoreData: Data?
     @State private var confirmRestore = false
     @State private var message: String?
@@ -119,18 +126,35 @@ struct SettingsView: View {
                 .glassRows()
 
                 Section {
+                    Toggle(isOn: autoBackupOn) {
+                        SettingsLabel(title: "Автокопия", symbol: "arrow.triangle.2.circlepath",
+                                      color: Tint.green, subtitle: autoSubtitle)
+                    }
+                    if autoFolder != nil {
+                        Button { pickFolder() } label: {
+                            SettingsLabel(title: "Папка", symbol: "folder.fill", color: Tint.blue,
+                                          value: autoFolderName)
+                        }
+                    }
                     Button { exportBackup() } label: {
-                        SettingsLabel(title: "Резервная копия", symbol: "externaldrive.fill", color: Tint.sky,
+                        SettingsLabel(title: "Сохранить копию", symbol: "externaldrive.fill", color: Tint.sky,
                                       subtitle: lastBackup > 0
                                         ? "последняя \(Date(timeIntervalSince1970: lastBackup).dayMonth)"
                                         : "ещё не делалась")
                     }
-                    Button { showPicker = true } label: {
+                    Button {
+                        pickingFolder = false
+                        showPicker = true
+                    } label: {
                         SettingsLabel(title: "Восстановить из копии", symbol: "clock.arrow.circlepath",
                                       color: Tint.teal)
                     }
                 } header: {
                     Text("Данные")
+                } footer: {
+                    if autoFolder != nil {
+                        Text("Копия обновляется, когда сворачиваешь приложение. Хранятся последние 7 дней.")
+                    }
                 }
                 .glassRows()
 
@@ -163,8 +187,8 @@ struct SettingsView: View {
                 }
             }
             .fileImporter(isPresented: $showPicker,
-                          allowedContentTypes: [.json]) { result in
-                handlePicked(result)
+                          allowedContentTypes: pickingFolder ? [.folder] : [.json]) { result in
+                if pickingFolder { handleFolder(result) } else { handlePicked(result) }
             }
             .confirmationDialog("Заменить все данные копией?", isPresented: $confirmRestore, titleVisibility: .visible) {
                 Button("Восстановить", role: .destructive) {
@@ -188,6 +212,38 @@ struct SettingsView: View {
         let info = Bundle.main.infoDictionary
         let v = info?["CFBundleShortVersionString"] as? String ?? "1.0"
         return "Платежи \(v)"
+    }
+
+    /// Включение сразу просит папку; если её не выбрать, переключатель останется выключенным
+    private var autoBackupOn: Binding<Bool> {
+        Binding(get: { autoFolder != nil },
+                set: { on in
+                    if on { pickFolder() } else { withAnimation { AutoBackup.turnOff() } }
+                })
+    }
+
+    private var autoSubtitle: String {
+        if autoFolder == nil { return "в iCloud Drive или другую папку" }
+        if autoFailed { return "не удалось, выбери папку заново" }
+        if autoLast == 0 { return "копии ещё нет" }
+        let date = Date(timeIntervalSince1970: autoLast)
+        let time = date.formatted(.dateTime.hour().minute().locale(Locale(identifier: "ru_RU")))
+        return Calendar.current.isDateInToday(date) ? "сегодня в \(time)" : "\(date.dayMonth) в \(time)"
+    }
+
+    private func pickFolder() {
+        pickingFolder = true
+        showPicker = true
+    }
+
+    private func handleFolder(_ result: Result<URL, Error>) {
+        guard case .success(let url) = result else { return }
+        do {
+            try AutoBackup.setFolder(url)
+            AutoBackup.run(ctx)
+        } catch {
+            message = "Не удалось открыть эту папку. Попробуй другую."
+        }
     }
 
     private func refreshStatus() async {
