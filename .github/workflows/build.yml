@@ -14,6 +14,9 @@ concurrency:
 env:
   XCODEGEN_VERSION: "2.49.1"
 
+permissions:
+  contents: write   # публикация релизов для SideStore
+
 jobs:
   build:
     # Две очереди сразу: если Apple Silicon занят, соберёт Intel (и наоборот)
@@ -62,6 +65,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION=1.0.${{ github.run_number }} \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
             COMPILER_INDEX_STORE_ENABLE=NO \
@@ -86,3 +90,25 @@ jobs:
         with:
           name: Platezhi-ipa-${{ matrix.os }}
           path: Platezhi.ipa
+
+      # Обновление для SideStore. Публикует та машина, что собрала первой:
+      # тег создаётся атомарно, вторая увидит его и пропустит шаг
+      - name: Publish release for SideStore
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v1.0.${{ github.run_number }}
+        run: |
+          if ! gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent; then
+            gh api "repos/$GH_REPO/git/ref/tags/$TAG" --silent || exit 1
+            # При перезапуске сборки тег уже есть, а релиза может не быть
+            if [ "$GITHUB_RUN_ATTEMPT" = 1 ] || gh release view "$TAG" >/dev/null 2>&1; then
+              echo "$TAG уже публикует другая машина"
+              exit 0
+            fi
+          fi
+          NOTES=$(git log -1 --format=%s)
+          python3 scripts/make_source.py Platezhi.ipa "$GH_REPO" "$TAG" "$NOTES" apps.json
+          gh release create "$TAG" Platezhi.ipa apps.json --verify-tag --latest \
+            --title "Платежи ${TAG#v}" --notes "$NOTES"

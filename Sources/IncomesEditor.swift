@@ -139,57 +139,100 @@ private struct IncomeCard: View {
 }
 
 /// Лента чисел 1…31 как колесо будильника: число по центру — выбранное,
-/// лента защёлкивается на числах и щёлкает на каждом
+/// лента защёлкивается на числах и щёлкает на каждом.
+/// Число дохода меняет только пользователь (прокрутка пальцем или нажатие):
+/// положение ленты при открытии и раскладке экрана в данные не попадает.
 private struct DayStrip: View {
     @Binding var day: Int
-    @State private var centered: Int?
+    /// Число под центром, пока лента крутится; в доход попадает после остановки
+    @State private var selected: Int
+    @State private var centered: Int
+    @State private var userScrolling = false
 
     private let cell: CGFloat = 44
     private let gap: CGFloat = 6
 
     init(day: Binding<Int>) {
         _day = day
+        _selected = State(initialValue: day.wrappedValue)
         _centered = State(initialValue: day.wrappedValue)
     }
 
     var body: some View {
         GeometryReader { geo in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: gap) {
-                    ForEach(1...31, id: \.self) { d in
-                        let on = d == day
-                        Text("\(d)")
-                            .font(.body.weight(on ? .bold : .medium))
-                            .monospacedDigit()
-                            .foregroundStyle(on ? Color(hex: 0x0C0D10) : .white.opacity(0.75))
-                            .frame(width: cell, height: cell)
-                            .background(RoundedRectangle(cornerRadius: 13, style: .continuous)
-                                .fill(on ? accentBlue : .white.opacity(0.07)))
-                            .contentShape(Rectangle())
-                            .onTapGesture { withAnimation(.snappy(duration: 0.3)) { centered = d } }
-                            .scrollTransition(.interactive, axis: .horizontal) { view, phase in
-                                view.scaleEffect(1 - abs(phase.value) * 0.18)
-                                    .opacity(1 - abs(phase.value) * 0.55)
-                            }
-                            .id(d)
-                            .accessibilityLabel("\(d)-е число")
-                            .accessibilityAddTraits(on ? .isSelected : [])
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: gap) {
+                        ForEach(1...31, id: \.self) { d in
+                            dayCell(d, proxy: proxy)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                // Поля по краям, чтобы и 1, и 31 вставали по центру
+                .safeAreaPadding(.horizontal, max(0, (geo.size.width - cell) / 2))
+                .scrollTargetBehavior(.viewAligned)
+                .onScrollGeometryChange(for: Int.self) { g in
+                    dayAt(g.visibleRect.midX)
+                } action: { _, d in
+                    centered = d
+                    if userScrolling { selected = d }
+                }
+                .onScrollPhaseChange { old, new in
+                    userScrolling = new == .interacting || new == .decelerating
+                    if userScrolling {
+                        selected = centered
+                    } else if new == .idle, old == .interacting || old == .decelerating {
+                        selected = centered
+                        commit()
                     }
                 }
-                .scrollTargetLayout()
+                .onAppear { proxy.scrollTo(selected, anchor: .center) }
+                .onChange(of: geo.size.width) { _, _ in
+                    proxy.scrollTo(selected, anchor: .center)
+                }
             }
-            // Поля по краям, чтобы и 1, и 31 вставали по центру
-            .safeAreaPadding(.horizontal, max(0, (geo.size.width - cell) / 2))
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $centered, anchor: .center)
         }
         .frame(height: cell)
         .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
                                      .init(color: .black, location: 0.88), .init(color: .clear, location: 1)],
                              startPoint: .leading, endPoint: .trailing))
-        .onChange(of: centered) { _, d in
-            if let d, d != day { withAnimation(.snappy(duration: 0.15)) { day = d } }
-        }
-        .sensoryFeedback(.selection, trigger: day)
+        .sensoryFeedback(.selection, trigger: selected)
+        // Экран закрыли, пока лента ещё крутилась (у удалённого дохода данные не трогаем)
+        .onDisappear { if userScrolling { commit() } }
+    }
+
+    private func dayCell(_ d: Int, proxy: ScrollViewProxy) -> some View {
+        let on = d == selected
+        return Text("\(d)")
+            .font(.body.weight(on ? .bold : .medium))
+            .monospacedDigit()
+            .foregroundStyle(on ? Color(hex: 0x0C0D10) : .white.opacity(0.75))
+            .frame(width: cell, height: cell)
+            .background(RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(on ? accentBlue : .white.opacity(0.07)))
+            .contentShape(Rectangle())
+            .onTapGesture {
+                selected = d
+                withAnimation(.snappy(duration: 0.3)) { proxy.scrollTo(d, anchor: .center) }
+                commit()
+            }
+            .scrollTransition(.interactive, axis: .horizontal) { view, phase in
+                view.scaleEffect(1 - abs(phase.value) * 0.18)
+                    .opacity(1 - abs(phase.value) * 0.55)
+            }
+            .id(d)
+            .accessibilityLabel("\(d)-е число")
+            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// Какое число находится в точке x содержимого ленты
+    private func dayAt(_ x: CGFloat) -> Int {
+        guard x.isFinite else { return selected }
+        return min(31, max(1, Int(((x - cell / 2) / (cell + gap)).rounded()) + 1))
+    }
+
+    private func commit() {
+        if day != selected { withAnimation(.snappy) { day = selected } }
     }
 }
