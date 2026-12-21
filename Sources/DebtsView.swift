@@ -12,6 +12,7 @@ let tookColor = Color(hex: 0x7EE2A0)   // взял — деньги пришли
 // MARK: - Вкладка «Долги»
 
 struct DebtsView: View {
+    @Environment(\.addNew) private var addNew
     @Environment(\.modelContext) private var ctx
     @Query(sort: \DebtPerson.name) private var people: [DebtPerson]
     @Query(sort: \DebtEntry.date, order: .reverse) private var entries: [DebtEntry]
@@ -33,11 +34,18 @@ struct DebtsView: View {
                     ScreenHeader(subtitle: people.isEmpty ? "Пока никого" : "\(people.count) в списке",
                                  title: "Долги")
 
-                    HStack(spacing: 10) {
-                        TotalCard(title: "Мне должны", amount: toMeSum, color: tookColor,
-                                  symbol: "arrow.down.left", count: people.filter { book.balance(of: $0) > 0 }.count)
-                        TotalCard(title: "Я должен", amount: iOweSum, color: gaveColor,
-                                  symbol: "arrow.up.right", count: people.filter { book.balance(of: $0) < 0 }.count)
+                    if people.isEmpty {
+                        EmptyScreen(icon: Image("EmptyDebts"),
+                                    title: "Все в расчёте",
+                                    text: "Запиши, кому дал или у кого взял, чтобы не держать в голове",
+                                    button: "Записать долг") { addNew() }
+                    } else {
+                        HStack(spacing: 10) {
+                            TotalCard(title: "Мне должны", amount: toMeSum, color: tookColor,
+                                      symbol: "arrow.down.left", count: people.filter { book.balance(of: $0) > 0 }.count)
+                            TotalCard(title: "Я должен", amount: iOweSum, color: gaveColor,
+                                      symbol: "arrow.up.right", count: people.filter { book.balance(of: $0) < 0 }.count)
+                        }
                     }
 
                     if people.count > 6 {
@@ -57,11 +65,6 @@ struct DebtsView: View {
                         .card(16)
                     }
 
-                    if people.isEmpty {
-                        EmptyCard(symbol: "arrow.left.arrow.right",
-                                  title: "Долгов нет",
-                                  text: "Нажми + внизу, чтобы записать, кому дал или у кого взял.")
-                    }
                     if !owedToMe.isEmpty {
                         GlassSection(title: "Должны мне") { personRows(owedToMe, book) }
                     }
@@ -405,8 +408,8 @@ struct DebtPersonView: View {
                 }
 
                 if list.isEmpty {
-                    EmptyCard(symbol: "clock.arrow.circlepath", title: "Записей нет",
-                              text: "Нажми «Дать» или «Взять», чтобы начать историю")
+                    EmptyScreen(icon: Image(systemName: "clock.arrow.circlepath"), title: "Записей нет",
+                                text: "Нажми «Дать» или «Взять», чтобы начать историю", fills: false)
                 }
                 ForEach(months) { month in
                     GlassSection(title: month.month.monthTitle) {

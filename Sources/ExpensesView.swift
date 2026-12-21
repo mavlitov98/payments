@@ -3,6 +3,7 @@ import SwiftData
 
 struct ExpensesView: View {
     @Environment(\.modelContext) private var ctx
+    @Environment(\.addNew) private var addNew
     @Query(sort: \Expense.date, order: .reverse) private var all: [Expense]
     @Binding var month: Date
     @State private var editing: Expense?
@@ -36,12 +37,10 @@ struct ExpensesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 ScreenHeader(subtitle: month.monthTitle, title: "Расходы", month: $month)
-                summary
-
                 if items.isEmpty {
-                    EmptyCard(symbol: "chart.bar.fill",
-                              title: "Трат пока нет",
-                              text: "Нажми + внизу, чтобы записать расход")
+                    empty
+                } else {
+                    summary
                 }
 
                 ForEach(days) { group in
@@ -69,6 +68,27 @@ struct ExpensesView: View {
         .scrollIndicators(.hidden)
         .background(AppBackground())
         .sheet(item: $editing) { ExpenseEditor(expense: $0) }
+    }
+
+    /// Записывать траты можно только в текущий месяц, из других предлагаем вернуться
+    @ViewBuilder
+    private var empty: some View {
+        let current = Date.now.startOfMonth
+        if Calendar.current.isDate(month, equalTo: current, toGranularity: .month) {
+            EmptyScreen(icon: Image("EmptyExpenses"),
+                        title: "В \(month.monthPrepositional) трат нет",
+                        text: "Запиши первую, и здесь появится, на что уходят деньги",
+                        button: "Записать расход") { addNew() }
+        } else {
+            let future = month > current
+            EmptyScreen(icon: Image("EmptyExpenses"),
+                        title: future ? "\(month.monthName) ещё не начался" : "В \(month.monthPrepositional) трат нет",
+                        text: future ? "Здесь будут траты за этот месяц" : "За этот месяц ничего не записано",
+                        button: "Вернуться в \(current.monthName.lowercased())",
+                        prominent: false) {
+                withAnimation(.snappy) { month = current }
+            }
+        }
     }
 
     private var summary: some View {

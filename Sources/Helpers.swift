@@ -65,6 +65,18 @@ extension Date {
         return cal.date(from: c) ?? d
     }
 
+    /// "декабре" — для «В декабре трат нет»
+    var monthPrepositional: String {
+        let names = ["январе", "феврале", "марте", "апреле", "мае", "июне",
+                     "июле", "августе", "сентябре", "октябре", "ноябре", "декабре"]
+        return names[Calendar.current.component(.month, from: self) - 1]
+    }
+
+    /// "Декабрь", без года
+    var monthName: String {
+        monthTitle.components(separatedBy: " ").first ?? monthTitle
+    }
+
     /// "Декабрь 2026"
     var monthTitle: String {
         let f = DateFormatter()

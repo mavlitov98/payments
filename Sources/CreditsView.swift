@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 
 struct CreditsView: View {
+    @Environment(\.addNew) private var addNew
     @Query(sort: \Payment.dueDate) private var payments: [Payment]
     @Query private var records: [PaymentRecord]
 
@@ -20,9 +21,12 @@ struct CreditsView: View {
                                  title: "Кредиты")
 
                     if credits.isEmpty {
-                        EmptyCard(symbol: "building.columns.fill",
-                                  title: "Кредитов нет",
-                                  text: "Добавь платёж и включи «Есть дата окончания», чтобы он стал кредитом")
+                        EmptyScreen(icon: Image("EmptyCredits"),
+                                    title: closed.isEmpty ? "Кредитов нет" : "Все кредиты закрыты",
+                                    text: closed.isEmpty ? "Добавь первый, чтобы видеть остаток и срок"
+                                                         : "Если появится новый, добавь его сюда",
+                                    button: "Добавить кредит",
+                                    fills: closed.isEmpty) { addNew() }
                     } else {
                         CreditsSummary(credits: credits, ledger: ledger)
                         ForEach(credits) { p in

@@ -80,25 +80,11 @@ struct RootView: View {
         .id(themeRaw)
         .tint(AppTheme.current.accent)
         .environment(\.showAppSettings, { showSettings = true })
+        .environment(\.addNew, { addNew(in: tab) })
         .onChange(of: tab) { old, new in
             guard new == .add else { return }
             tab = old
-            switch old {
-            case .expenses:
-                expenseCategory = nil
-                addExpense = true
-            case .debts:
-                debtGave = true
-                addDebt = true
-            case .credits:
-                addPaymentDate = nil
-                addAsCredit = true
-                addPayment = true
-            default:
-                addPaymentDate = nil
-                addAsCredit = false
-                addPayment = true
-            }
+            addNew(in: old)
         }
         .sheet(isPresented: $addPayment) {
             PaymentEditor(payment: nil, suggestedMonth: month, suggestedDate: addPaymentDate, asCredit: addAsCredit)
@@ -135,6 +121,26 @@ struct RootView: View {
         }
         .onChange(of: themeRaw) { _, _ in WidgetSync.update(ctx) }
         .onOpenURL { handleLink($0) }
+    }
+
+    /// Новая запись для вкладки: кнопка «+» и кнопки пустых экранов
+    private func addNew(in tab: AppTab) {
+        switch tab {
+        case .expenses:
+            expenseCategory = nil
+            addExpense = true
+        case .debts:
+            debtGave = true
+            addDebt = true
+        case .credits:
+            addPaymentDate = nil
+            addAsCredit = true
+            addPayment = true
+        default:
+            addPaymentDate = nil
+            addAsCredit = false
+            addPayment = true
+        }
     }
 
     /// Ссылки из виджетов

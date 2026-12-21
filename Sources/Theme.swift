@@ -63,6 +63,9 @@ enum AppTheme: String, CaseIterable, Identifiable {
 
     var isFlat: Bool { self == .oled }
 
+    /// Текст на кнопке цвета темы: на светлых акцентах белый не читается
+    var onAccent: Color { self == .oled ? .white : Color(hex: 0x0C0D10) }
+
     /// Имя альтернативного значка; nil — основной
     var iconName: String? {
         switch self {

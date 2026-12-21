@@ -3,6 +3,8 @@ import SwiftUI
 extension EnvironmentValues {
     /// Открыть «Настройки» (показываются поверх всех вкладок)
     @Entry var showAppSettings: () -> Void = {}
+    /// То же, что «+» на текущей вкладке
+    @Entry var addNew: () -> Void = {}
 }
 
 /// Шапка экрана: подзаголовок (для месяца — меню выбора) над большим заголовком,
@@ -172,26 +174,61 @@ struct RowDivider: View {
     }
 }
 
-struct EmptyCard: View {
-    let symbol: String
+/// Пустой экран: тонкий значок вкладки, что здесь будет и кнопка, с которой начать
+struct EmptyScreen: View {
+    let icon: Image
     let title: String
     let text: String
-    var color: Color = Tint.azure
+    var button: String? = nil
+    /// Кнопка цвета темы; false — спокойная серая (например, «Вернуться в декабрь»)
+    var prominent = true
+    /// true — занимает весь экран под заголовком, содержимое по центру
+    var fills = true
+    var action: () -> Void = {}
 
     var body: some View {
-        VStack(spacing: 8) {
-            SymbolTile(symbol: symbol, color: color, size: 60)
-                .padding(.bottom, 6)
-            Text(title).font(.headline)
+        if fills {
+            content.containerRelativeFrame(.vertical) { height, _ in max(340, height - 150) }
+        } else {
+            content.padding(.vertical, 36)
+        }
+    }
+
+    private var content: some View {
+        VStack(spacing: 0) {
+            icon
+                .resizable()
+                .scaledToFit()
+                .frame(width: 76, height: 76)
+                .fontWeight(.ultraLight)
+                .foregroundStyle(.white.opacity(0.42))
+                .accessibilityHidden(true)
+                .padding(.bottom, 22)
+            Text(title)
+                .font(.title2.weight(.bold))
+                .multilineTextAlignment(.center)
             Text(text)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+                .frame(maxWidth: 270)
+                .padding(.top, 8)
+            if let button {
+                Button(action: action) {
+                    Text(button)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(prominent ? AppTheme.current.onAccent : .white)
+                        .padding(.horizontal, 24)
+                        .frame(height: 50)
+                        .background(Capsule().fill(prominent ? accentBlue : .white.opacity(0.11)))
+                        .overlay(Capsule().strokeBorder(.white.opacity(prominent ? 0 : 0.12)))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 26)
+            }
         }
-        .padding(.vertical, 26)
-        .padding(.horizontal, 20)
         .frame(maxWidth: .infinity)
-        .card(26)
     }
 }
 

@@ -3,6 +3,7 @@ import SwiftData
 
 struct PaymentsView: View {
     @Environment(\.modelContext) private var ctx
+    @Environment(\.addNew) private var addNew
     @Query(sort: \Payment.dueDate) private var payments: [Payment]
     @Query private var records: [PaymentRecord]
     @Query(sort: \Income.day) private var incomes: [Income]
@@ -30,15 +31,17 @@ struct PaymentsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 ScreenHeader(subtitle: month.monthTitle, title: "Платежи", month: $month)
-                SummaryCard(left: total - paidSum, paid: paidSum, total: total,
-                            overdueCount: upcoming.filter { $0.date.daysFromToday < 0 }.count)
-
-                if upcoming.isEmpty && paid.isEmpty {
-                    EmptyCard(symbol: "creditcard.fill",
-                              title: "Платежей нет",
-                              text: "Нажми + внизу, чтобы добавить кредит или платёж")
-                } else if incomes.isEmpty {
-                    IncomePromptCard { showIncomes = true }
+                if upcoming.isEmpty && paid.isEmpty && groups.isEmpty {
+                    EmptyScreen(icon: Image("EmptyPayments"),
+                                title: "В \(month.monthPrepositional) платить нечего",
+                                text: "Добавь аренду или подписку, и я напомню вовремя",
+                                button: "Добавить платёж") { addNew() }
+                } else {
+                    SummaryCard(left: total - paidSum, paid: paidSum, total: total,
+                                overdueCount: upcoming.filter { $0.date.daysFromToday < 0 }.count)
+                    if incomes.isEmpty {
+                        IncomePromptCard { showIncomes = true }
+                    }
                 }
 
                 if incomes.isEmpty {
