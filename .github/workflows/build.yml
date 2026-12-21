@@ -19,7 +19,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # Intel: собирает чуть дольше, зато почти не стоит в очереди
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
