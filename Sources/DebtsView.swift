@@ -4,7 +4,9 @@ import PhotosUI
 import QuickLook
 import UniformTypeIdentifiers
 
-let gaveColor = Color(hex: 0xFFC266)   // дал — деньги ушли
+/// Единый цвет денег, которые уходят: к оплате, долг, расход, переплата
+let moneyOut = Color(hex: 0xFFC266)
+let gaveColor = moneyOut               // дал — деньги ушли
 let tookColor = Color(hex: 0x7EE2A0)   // взял — деньги пришли
 
 // MARK: - Вкладка «Долги»
@@ -268,7 +270,7 @@ struct DebtPersonRow: View {
                 Group {
                     if let due {
                         Text((balance > 0 ? "вернуть до " : "отдать до ") + due.dayMonth)
-                            .foregroundStyle(soon ? Color.orange : Color.secondary)
+                            .foregroundStyle(soon ? moneyOut : Color.secondary)
                             .fontWeight(soon ? .semibold : .regular)
                     } else if let last {
                         Text(relativeDayText(last))
@@ -364,10 +366,10 @@ struct DebtPersonView: View {
                     if let due {
                         Label((balance > 0 ? "вернуть до " : "отдать до ") + due.dayMonth, systemImage: "clock")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(Color(hex: 0xFFC266))
+                            .foregroundStyle(moneyOut)
                             .padding(.horizontal, 11)
                             .padding(.vertical, 5)
-                            .background(Capsule().fill(Color.orange.opacity(0.16)))
+                            .background(Capsule().fill(moneyOut.opacity(0.16)))
                     }
                 }
                 .padding(18)

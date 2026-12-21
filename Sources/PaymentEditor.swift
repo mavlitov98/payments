@@ -108,7 +108,7 @@ struct PaymentEditor: View {
                         }
                     }
                 } header: {
-                    AmountField(text: $amount).amountHeader()
+                    AmountField(text: $amount, color: moneyOut).amountHeader()
                 } footer: {
                     if let scheduleSummary {
                         Text(scheduleSummary)

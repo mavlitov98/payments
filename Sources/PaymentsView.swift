@@ -100,7 +100,7 @@ struct PaymentsView: View {
             HStack(spacing: 12) {
                 Image(systemName: left.isEmpty ? "checkmark.circle.fill" : "calendar")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(left.isEmpty ? Color.green : Color(hex: 0x8FB4FF))
+                    .foregroundStyle(left.isEmpty ? Color.green : accentBlue)
                     .frame(width: 42, height: 42)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(accentBlue.opacity(0.2)))
@@ -115,7 +115,7 @@ struct PaymentsView: View {
                 Spacer(minLength: 8)
                 Text(sum.rubWhole)
                     .font(.body.weight(.bold))
-                    .foregroundStyle(Color(hex: 0x8FB4FF))
+                    .foregroundStyle(left.isEmpty ? Color.primary : moneyOut)
                     .monospacedDigit()
                     .fixedSize()
                 Image(systemName: "chevron.down")
@@ -186,6 +186,7 @@ struct SummaryCard: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Text(left.rub)
+                    .foregroundStyle(left > 0 ? moneyOut : Color.primary)
                     .font(.system(size: 38, weight: .bold))
                     .monospacedDigit()
                     .contentTransition(.numericText())
@@ -234,9 +235,9 @@ struct PaymentRow: View {
         if occurrence.isPaid { return ("оплачено", .green, false) }
         let d = occurrence.date.daysFromToday
         if d < 0 { return ("просрочен", overdueRed, true) }
-        if d == 0 { return ("сегодня", .orange, true) }
-        if d == 1 { return ("завтра", .orange, true) }
-        if d <= 7 { return ("через \(d) \(ruDays(d))", d <= 3 ? .orange : .secondary, d <= 3) }
+        if d == 0 { return ("сегодня", moneyOut, true) }
+        if d == 1 { return ("завтра", moneyOut, true) }
+        if d <= 7 { return ("через \(d) \(ruDays(d))", d <= 3 ? moneyOut : .secondary, d <= 3) }
         return (occurrence.date.dayMonthShort, .secondary, false)
     }
 
@@ -263,7 +264,7 @@ struct PaymentRow: View {
                     if early && !occurrence.isPaid {
                         Text("раньше срока")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(Color(hex: 0x9DBDFF))
+                            .foregroundStyle(accentBlue)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Capsule().fill(accentBlue.opacity(0.2)))
@@ -283,6 +284,7 @@ struct PaymentRow: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 4) {
                 Text(occurrence.amount.rub)
+                    .foregroundStyle(occurrence.isPaid ? Color.primary : moneyOut)
                     .font(.body.weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)

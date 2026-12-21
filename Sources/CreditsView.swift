@@ -110,6 +110,7 @@ struct CreditsSummary: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Text(debt.rubWhole)
+                    .foregroundStyle(debt > 0 ? moneyOut : Color.primary)
                     .font(.system(size: 36, weight: .bold))
                     .monospacedDigit()
                     .lineLimit(1)
@@ -118,7 +119,7 @@ struct CreditsSummary: View {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 12) {
                 GridRow {
                     StatCell(label: "Платежи в месяц", value: monthly.rubWhole)
-                    StatCell(label: "Переплата впереди", value: interest.rubWhole, color: .orange)
+                    StatCell(label: "Переплата впереди", value: interest.rubWhole, color: moneyOut)
                 }
                 GridRow {
                     StatCell(label: "Без кредитов с", value: last?.monthTitle ?? "—")
@@ -159,7 +160,7 @@ struct CreditCard: View {
                 Spacer()
                 Text(payment.interestRate > 0 ? percentText(payment.interestRate) : "ставка?")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(payment.interestRate > 0 ? Color.white : Color.orange)
+                    .foregroundStyle(payment.interestRate > 0 ? Color.white : moneyOut)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
                     .background(Capsule().fill(.white.opacity(0.12)))
@@ -179,6 +180,7 @@ struct CreditCard: View {
                 }
                 Text(balance.rubWhole)
                     .font(.title2.weight(.bold))
+                    .foregroundStyle(balance > 0 ? moneyOut : Color.primary)
                     .monospacedDigit()
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
@@ -193,7 +195,7 @@ struct CreditCard: View {
             HStack {
                 StatCell(label: "Платёж", value: payment.amount.rubWhole)
                 StatCell(label: "Осталось", value: termText(left))
-                StatCell(label: "Переплата", value: interest.rubWhole, color: .orange)
+                StatCell(label: "Переплата", value: interest.rubWhole, color: moneyOut)
             }
         }
         .padding(18)
@@ -241,7 +243,7 @@ struct CreditDetailView: View {
                             .card(22)
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(moneyOut)
                 }
 
                 structure(balance: balance, base: base)
@@ -277,6 +279,7 @@ struct CreditDetailView: View {
                     Text("Остаток долга").font(.subheadline).foregroundStyle(.secondary)
                     Text(balance.rubWhole)
                         .font(.system(size: 30, weight: .bold))
+                        .foregroundStyle(balance > 0 ? moneyOut : Color.primary)
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
@@ -287,7 +290,7 @@ struct CreditDetailView: View {
                     StatCell(label: "Платёж", value: payment.amount.rub)
                     StatCell(label: "Ставка",
                              value: payment.interestRate > 0 ? percentText(payment.interestRate) + " годовых" : "не указана",
-                             color: payment.interestRate > 0 ? .primary : .orange)
+                             color: payment.interestRate > 0 ? .primary : moneyOut)
                 }
                 GridRow {
                     StatCell(label: "Осталось", value: "\(n) \(ruPayments(n))")
@@ -312,13 +315,13 @@ struct CreditDetailView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Осталось заплатить").font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
-                Text(base.total.rubWhole).font(.headline).monospacedDigit()
+                Text(base.total.rubWhole).font(.headline).monospacedDigit().foregroundStyle(moneyOut)
             }
             GeometryReader { geo in
                 HStack(spacing: 2) {
                     Rectangle().fill(accentBlue)
                         .frame(width: max(2, (geo.size.width - 2) * balance / total))
-                    Rectangle().fill(Color.orange)
+                    Rectangle().fill(moneyOut)
                 }
             }
             .frame(height: 10)
@@ -326,7 +329,7 @@ struct CreditDetailView: View {
             HStack {
                 legend(accentBlue, "Долг", balance.rubWhole)
                 Spacer()
-                legend(.orange, "Проценты", base.interest.rubWhole)
+                legend(moneyOut, "Проценты", base.interest.rubWhole)
             }
         }
         .padding(20)
@@ -364,7 +367,7 @@ struct CreditDetailView: View {
                 ThemeSegmented(selection: $regular,
                                options: [(value: false, title: "Разово"), (value: true, title: "Каждый месяц")])
 
-                AmountField(title: regular ? "Сверх платежа" : "Сумма", text: $lumpText)
+                AmountField(title: regular ? "Сверх платежа" : "Сумма", text: $lumpText, color: moneyOut)
 
                 ThemeSegmented(selection: $mode,
                                options: RepayMode.allCases.map { (value: $0, title: $0.title) })
@@ -426,7 +429,7 @@ struct CreditDetailView: View {
                 } else if hasInput {
                     Text("Укажи ставку кредита, чтобы посчитать эффект")
                         .font(.footnote)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(moneyOut)
                 } else {
                     Text(regular
                          ? "Сколько готов вносить каждый месяц сверх обычного платежа — посчитаю, когда закончится кредит и сколько сэкономишь."

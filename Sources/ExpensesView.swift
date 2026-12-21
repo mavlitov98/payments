@@ -78,6 +78,7 @@ struct ExpensesView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Text(total.rub)
+                    .foregroundStyle(total > 0 ? moneyOut : Color.primary)
                     .font(.system(size: 38, weight: .bold))
                     .monospacedDigit()
             }
@@ -136,6 +137,7 @@ struct ExpenseRow: View {
             }
             Spacer(minLength: 8)
             Text("−" + expense.amount.rub)
+                .foregroundStyle(moneyOut)
                 .font(.body.weight(.semibold))
                 .monospacedDigit()
         }
@@ -173,7 +175,7 @@ struct ExpenseEditor: View {
                             .font(.body.weight(.medium))
                     }
                 } header: {
-                    AmountField(text: $amount).amountHeader()
+                    AmountField(text: $amount, color: moneyOut).amountHeader()
                 }
                 .glassRows()
 
