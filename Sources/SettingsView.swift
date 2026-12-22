@@ -34,6 +34,7 @@ struct SettingsView: View {
     @Query private var incomes: [Income]
 
     @AppStorage("balanceLoad") private var balance = true
+    @AppStorage(SavingsBook.shareKey) private var savingsShare = SavingsBook.defaultShare
     @AppStorage(Reminders.hourKey) private var hour = 10
     @AppStorage(Reminders.defaultRemindKey) private var defaultRemind = 1
     @AppStorage(AppTheme.storageKey) private var themeRaw = AppTheme.midnight.rawValue
@@ -72,6 +73,15 @@ struct SettingsView: View {
                     Toggle(isOn: $balance) {
                         SettingsLabel(title: "Балансировать нагрузку", symbol: "scalemass.fill", color: Tint.blue)
                     }
+                    Picker(selection: $savingsShare) {
+                        Text("30% свободных").tag(0.3)
+                        Text("50% свободных").tag(0.5)
+                        Text("70% свободных").tag(0.7)
+                        Text("90% свободных").tag(0.9)
+                    } label: {
+                        SettingsLabel(title: "Откладывать", symbol: "target", color: Tint.mint)
+                    }
+                    .onChange(of: savingsShare) { _, _ in Reminders.refresh(ctx) }
                 }
                 .glassRows()
 

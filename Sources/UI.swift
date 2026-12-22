@@ -184,11 +184,13 @@ struct EmptyScreen: View {
     var prominent = true
     /// true — занимает весь экран под заголовком, содержимое по центру
     var fills = true
+    /// Высота шапки над пустым экраном
+    var reserved: CGFloat = 150
     var action: () -> Void = {}
 
     var body: some View {
         if fills {
-            content.containerRelativeFrame(.vertical) { height, _ in max(340, height - 150) }
+            content.containerRelativeFrame(.vertical) { height, _ in max(340, height - reserved) }
         } else {
             content.padding(.vertical, 36)
         }

@@ -1,11 +1,20 @@
 import SwiftUI
 import SwiftData
 
+/// Разделы вкладки «Расходы»
+enum MoneySection: CaseIterable {
+    case expenses, savings
+    var title: String { self == .expenses ? "Траты" : "Накопления" }
+}
+
 struct ExpensesView: View {
     @Environment(\.modelContext) private var ctx
     @Environment(\.addNew) private var addNew
     @Query(sort: \Expense.date, order: .reverse) private var all: [Expense]
+    @Query private var goals: [Goal]
+    @Query private var goalEntries: [GoalEntry]
     @Binding var month: Date
+    @Binding var section: MoneySection
     @State private var editing: Expense?
 
     private var items: [Expense] {
@@ -34,40 +43,74 @@ struct ExpensesView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                ScreenHeader(subtitle: month.monthTitle, title: "Расходы", month: $month)
-                if items.isEmpty {
-                    empty
-                } else {
-                    summary
-                }
-
-                ForEach(days) { group in
-                    GlassSection(title: group.day.dayHeader) {
-                        ForEach(Array(group.list.enumerated()), id: \.element.id) { index, e in
-                            if index > 0 { RowDivider() }
-                            ExpenseRow(expense: e)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                .contentShape(Rectangle())
-                                .onTapGesture { editing = e }
-                                .contextMenu {
-                                    Button { editing = e } label: { Label("Изменить", systemImage: "pencil") }
-                                    Button(role: .destructive) {
-                                        withAnimation { ctx.delete(e) }
-                                    } label: { Label("Удалить", systemImage: "trash") }
-                                }
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    ZStack(alignment: .topLeading) {
+                        if section == .savings {
+                            ScreenHeader(subtitle: goals.isEmpty ? "Пока без целей" : "Всего \(saved.rubWhole)",
+                                         title: "Накопления")
+                        } else {
+                            ScreenHeader(subtitle: month.monthTitle, title: "Расходы", month: $month)
+                        }
+                    }
+                    ThemeSegmented(selection: $section,
+                                   options: MoneySection.allCases.map { (value: $0, title: $0.title) })
+                    // Разделы сменяют друг друга на одном месте, поэтому лежат в ZStack
+                    ZStack(alignment: .topLeading) {
+                        if section == .savings {
+                            SavingsContent()
+                                .transition(.offset(x: 36).combined(with: .opacity))
+                        } else {
+                            expenses
+                                .transition(.offset(x: -36).combined(with: .opacity))
                         }
                     }
                 }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 30)
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 30)
+            .scrollIndicators(.hidden)
+            .background(AppBackground())
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: Goal.self) { GoalDetailView(goal: $0) }
         }
-        .scrollIndicators(.hidden)
-        .background(AppBackground())
         .sheet(item: $editing) { ExpenseEditor(expense: $0) }
+    }
+
+    /// Отложено на незакрытые цели
+    private var saved: Double {
+        let open = Set(goals.filter { $0.closedAt == nil }.map(\.id))
+        return max(0, goalEntries.filter { open.contains($0.goalID) }.reduce(0) { $0 + $1.amount })
+    }
+
+    private var expenses: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            if items.isEmpty {
+                empty
+            } else {
+                summary
+            }
+
+            ForEach(days) { group in
+                GlassSection(title: group.day.dayHeader) {
+                    ForEach(Array(group.list.enumerated()), id: \.element.id) { index, e in
+                        if index > 0 { RowDivider() }
+                        ExpenseRow(expense: e)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                            .onTapGesture { editing = e }
+                            .contextMenu {
+                                Button { editing = e } label: { Label("Изменить", systemImage: "pencil") }
+                                Button(role: .destructive) {
+                                    withAnimation { ctx.delete(e) }
+                                } label: { Label("Удалить", systemImage: "trash") }
+                            }
+                    }
+                }
+            }
+        }
     }
 
     /// Записывать траты можно только в текущий месяц, из других предлагаем вернуться
@@ -78,14 +121,14 @@ struct ExpensesView: View {
             EmptyScreen(icon: Image("EmptyExpenses"),
                         title: "В \(month.monthPrepositional) трат нет",
                         text: "Запиши первую, и здесь появится, на что уходят деньги",
-                        button: "Записать расход") { addNew() }
+                        button: "Записать расход", reserved: 216) { addNew() }
         } else {
             let future = month > current
             EmptyScreen(icon: Image("EmptyExpenses"),
                         title: future ? "\(month.monthName) ещё не начался" : "В \(month.monthPrepositional) трат нет",
                         text: future ? "Здесь будут траты за этот месяц" : "За этот месяц ничего не записано",
                         button: "Вернуться в \(current.monthName.lowercased())",
-                        prominent: false) {
+                        prominent: false, reserved: 216) {
                 withAnimation(.snappy) { month = current }
             }
         }

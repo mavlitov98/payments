@@ -13,6 +13,9 @@ struct BackupFile: Codable {
     var expenses: [ExpenseDTO] = []
     var people: [PersonDTO] = []
     var debts: [DebtDTO] = []
+    /// nil — копия сделана до появления накоплений
+    var goals: [GoalDTO]?
+    var goalEntries: [GoalEntryDTO]?
     var settings = SettingsDTO()
 
     struct PaymentDTO: Codable {
@@ -28,6 +31,13 @@ struct BackupFile: Codable {
         var id: UUID, personID: UUID, amount: Double, gave: Bool, isReturn: Bool, date: Date, note: String
         var dueDate: Date?, attachment: Data?, attachmentIsPDF: Bool
     }
+    struct GoalDTO: Codable {
+        var id: UUID, title: String, target: Double, link: String, photo: Data?, priority: Int
+        var deadline: Date?, createdAt: Date, closedAt: Date?
+    }
+    struct GoalEntryDTO: Codable {
+        var id: UUID, goalID: UUID, amount: Double, date: Date, isInitial: Bool, slotKey: String
+    }
     struct SettingsDTO: Codable {
         var theme: String?
         var iconFollows: Bool?
@@ -35,6 +45,7 @@ struct BackupFile: Codable {
         var balance: Bool?
         var reminderHour: Int?
         var defaultRemindDays: Int?
+        var savingsShare: Double?
     }
 }
 
@@ -50,7 +61,7 @@ enum Backup {
         func none<T: PersistentModel>(_ type: T.Type) -> Bool {
             (try? ctx.fetchCount(FetchDescriptor<T>())) ?? 0 == 0
         }
-        return none(Payment.self) && none(Income.self) && none(Expense.self) && none(DebtPerson.self)
+        return none(Payment.self) && none(Income.self) && none(Expense.self) && none(DebtPerson.self) && none(Goal.self)
     }
 
     static func make(_ ctx: ModelContext) throws -> Data {
@@ -79,13 +90,22 @@ enum Backup {
                   date: $0.date, note: $0.note, dueDate: $0.dueDate, attachment: $0.attachment,
                   attachmentIsPDF: $0.attachmentIsPDF)
         }
+        f.goals = all(ctx, Goal.self).map {
+            .init(id: $0.id, title: $0.title, target: $0.target, link: $0.link, photo: $0.photo,
+                  priority: $0.priorityRaw, deadline: $0.deadline, createdAt: $0.createdAt, closedAt: $0.closedAt)
+        }
+        f.goalEntries = all(ctx, GoalEntry.self).map {
+            .init(id: $0.id, goalID: $0.goalID, amount: $0.amount, date: $0.date,
+                  isInitial: $0.isInitial, slotKey: $0.slotKey)
+        }
         let d = UserDefaults.standard
         f.settings = .init(theme: d.string(forKey: AppTheme.storageKey),
                            iconFollows: d.object(forKey: AppTheme.iconFollowsKey) as? Bool,
                            appIcon: d.string(forKey: AppTheme.iconKey),
                            balance: d.object(forKey: "balanceLoad") as? Bool,
                            reminderHour: d.object(forKey: Reminders.hourKey) as? Int,
-                           defaultRemindDays: d.object(forKey: Reminders.defaultRemindKey) as? Int)
+                           defaultRemindDays: d.object(forKey: Reminders.defaultRemindKey) as? Int,
+                           savingsShare: d.object(forKey: SavingsBook.shareKey) as? Double)
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .iso8601
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -109,6 +129,8 @@ enum Backup {
         try ctx.delete(model: Expense.self)
         try ctx.delete(model: DebtPerson.self)
         try ctx.delete(model: DebtEntry.self)
+        try ctx.delete(model: Goal.self)
+        try ctx.delete(model: GoalEntry.self)
 
         for x in f.payments {
             let p = Payment(title: x.title, amount: x.amount, dueDate: x.dueDate, isMonthly: x.isMonthly,
@@ -161,6 +183,22 @@ enum Backup {
             e.attachmentIsPDF = x.attachmentIsPDF
             ctx.insert(e)
         }
+        for x in f.goals ?? [] {
+            let g = Goal(title: x.title, target: x.target)
+            g.id = x.id
+            g.link = x.link
+            g.photo = x.photo
+            g.priorityRaw = x.priority
+            g.deadline = x.deadline
+            g.createdAt = x.createdAt
+            g.closedAt = x.closedAt
+            ctx.insert(g)
+        }
+        for x in f.goalEntries ?? [] {
+            let e = GoalEntry(goalID: x.goalID, amount: x.amount, date: x.date, isInitial: x.isInitial, slotKey: x.slotKey)
+            e.id = x.id
+            ctx.insert(e)
+        }
         try ctx.save()
 
         let d = UserDefaults.standard
@@ -171,10 +209,11 @@ enum Backup {
         if let v = s.balance { d.set(v, forKey: "balanceLoad") }
         if let v = s.reminderHour { d.set(v, forKey: Reminders.hourKey) }
         if let v = s.defaultRemindDays { d.set(v, forKey: Reminders.defaultRemindKey) }
+        if let v = s.savingsShare { d.set(v, forKey: SavingsBook.shareKey) }
         Reminders.refresh(ctx)
 
         let date = f.createdAt.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "ru_RU")))
-        return "Восстановлено из копии от \(date): платежей \(f.payments.count), расходов \(f.expenses.count), записей о долгах \(f.debts.count)."
+        return "Восстановлено из копии от \(date): платежей \(f.payments.count), расходов \(f.expenses.count), записей о долгах \(f.debts.count), целей \(f.goals?.count ?? 0)."
     }
 }
 

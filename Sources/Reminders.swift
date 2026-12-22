@@ -58,10 +58,10 @@ enum Reminders {
         // Сроки возврата долгов
         let people = (try? ctx.fetch(FetchDescriptor<DebtPerson>())) ?? []
         let debtEntries = (try? ctx.fetch(FetchDescriptor<DebtEntry>())) ?? []
-        let book = DebtBook(people: people, entries: debtEntries)
+        let debts = DebtBook(people: people, entries: debtEntries)
         for p in people {
-            let b = book.balance(of: p)
-            guard b != 0, let due = book.due(of: p),
+            let b = debts.balance(of: p)
+            guard b != 0, let due = debts.due(of: p),
                   let fire = cal.date(bySettingHour: hour, minute: 0, second: 0, of: due),
                   fire > Date() else { continue }
             let content = UNMutableNotificationContent()
@@ -70,6 +70,19 @@ enum Reminders {
             content.sound = .default
             let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
             center.add(UNNotificationRequest(identifier: "debt-\(p.id.uuidString)", content: content,
+                                             trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
+        }
+
+        // Сколько отложить в день дохода
+        let book = SavingsBook.load(ctx)
+        for r in book.reminders {
+            guard let fire = cal.date(bySettingHour: hour, minute: 0, second: 0, of: r.slot.date), fire > Date() else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = "\(r.slot.name): отложи \(r.amount.rubWhole)"
+            content.body = r.parts.map { "\(book.title($0.goalID)): \($0.amount.rubWhole)" }.joined(separator: "\n")
+            content.sound = .default
+            let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+            center.add(UNNotificationRequest(identifier: "save-\(r.slot.key)", content: content,
                                              trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
         }
 

@@ -17,7 +17,8 @@ struct PaymentsApp: App {
 
     // База в личной папке приложения, не в общей App Group виджетов
     static let store: ModelContainer = {
-        let schema = Schema([Payment.self, PaymentRecord.self, Income.self, Expense.self, DebtPerson.self, DebtEntry.self])
+        let schema = Schema([Payment.self, PaymentRecord.self, Income.self, Expense.self, DebtPerson.self, DebtEntry.self,
+                             Goal.self, GoalEntry.self])
         let config = ModelConfiguration(schema: schema, groupContainer: .none)
         return try! ModelContainer(for: schema, configurations: config)
     }()
@@ -53,6 +54,8 @@ struct RootView: View {
     @State private var addPaymentDate: Date?
     @State private var addAsCredit = false
     @State private var addExpense = false
+    @State private var addGoal = false
+    @State private var moneySection = MoneySection.expenses
     @State private var showSettings = false
     @State private var addDebt = false
     @AppStorage(AppTheme.storageKey) private var themeRaw = AppTheme.midnight.rawValue
@@ -69,7 +72,7 @@ struct RootView: View {
                 DebtsView()
             }
             Tab("Расходы", image: "TabExpenses", value: AppTab.expenses) {
-                ExpensesView(month: $month)
+                ExpensesView(month: $month, section: $moneySection)
             }
             // Отдельная круглая стеклянная кнопка «+» справа от панели вкладок
             Tab("Добавить", systemImage: "plus", value: AppTab.add, role: .search) {
@@ -92,6 +95,10 @@ struct RootView: View {
         }
         .sheet(isPresented: $addExpense) {
             ExpenseEditor(expense: nil, category: expenseCategory)
+                .tint(AppTheme.current.accent)
+        }
+        .sheet(isPresented: $addGoal) {
+            GoalEditor(goal: nil)
                 .tint(AppTheme.current.accent)
         }
         .sheet(isPresented: $addDebt) {
@@ -127,6 +134,8 @@ struct RootView: View {
     /// Новая запись для вкладки: кнопка «+» и кнопки пустых экранов
     private func addNew(in tab: AppTab) {
         switch tab {
+        case .expenses where moneySection == .savings:
+            addGoal = true
         case .expenses:
             expenseCategory = nil
             addExpense = true
@@ -152,13 +161,14 @@ struct RootView: View {
         case "payments": tab = .payments; month = Date.now.startOfMonth
         case "credits": tab = .credits
         case "debts": tab = .debts
-        case "expenses": tab = .expenses
+        case "expenses": tab = .expenses; moneySection = .expenses
         case "debt/give", "debt/take":
             tab = .debts
             debtGave = path == "debt/give"
             addDebt = true
         case "expense/new":
             tab = .expenses
+            moneySection = .expenses
             let cat = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first { $0.name == "cat" }?.value
             expenseCategory = cat.flatMap(ExpenseCategory.init(rawValue:))

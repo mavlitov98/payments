@@ -1,0 +1,354 @@
+import Foundation
+import SwiftData
+import SwiftUI
+
+/// На что копим: покупка с ценой или копилка без суммы
+@Model
+final class Goal {
+    var id: UUID = UUID()
+    var title: String = ""
+    /// Цена; 0 — копилка без суммы и срока
+    var target: Double = 0
+    var link: String = ""
+    @Attribute(.externalStorage) var photo: Data?
+    var priorityRaw: Int = 1
+    /// К какому дню нужно накопить
+    var deadline: Date?
+    var createdAt: Date = Date()
+    /// Когда куплено; nil — ещё копим
+    var closedAt: Date?
+
+    init(title: String, target: Double) {
+        self.title = title
+        self.target = target
+    }
+
+    var priority: GoalPriority { GoalPriority(rawValue: priorityRaw) ?? .normal }
+    var isJar: Bool { target <= 0 }
+    var url: URL? { shopURL(link) }
+}
+
+/// Отложенные (+) или снятые (−) деньги
+@Model
+final class GoalEntry {
+    var id: UUID = UUID()
+    var goalID: UUID = UUID()
+    var amount: Double = 0
+    var date: Date = Date()
+    /// Уже было накоплено, когда цель создали
+    var isInitial: Bool = false
+    /// Поступление дохода, с которого отложено; пусто — отложено просто так
+    var slotKey: String = ""
+
+    init(goalID: UUID, amount: Double, date: Date = .now, isInitial: Bool = false, slotKey: String = "") {
+        self.goalID = goalID
+        self.amount = amount
+        self.date = date
+        self.isInitial = isInitial
+        self.slotKey = slotKey
+    }
+}
+
+/// Ссылка из текста «Поделиться» магазина: берём первый адрес сайта
+func shopURL(_ text: String) -> URL? {
+    guard !text.isEmpty,
+          let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
+    let range = NSRange(text.startIndex..., in: text)
+    return detector.matches(in: text, range: range).compactMap(\.url)
+        .first { ["http", "https"].contains($0.scheme?.lowercased() ?? "") }
+}
+
+/// Подсказка: сколько отложить с дохода и на что
+struct SavingsHint {
+    enum Kind { case now, skip, upcoming }
+    let kind: Kind
+    let slot: PlanSlot
+    let amount: Double
+    let parts: [PlanPart]
+    /// Сумма по плану, если сейчас предлагаем другую
+    var usual: Double?
+    /// Плюс — потратил меньше обычного, минус — больше
+    var difference: Double = 0
+}
+
+/// Всё о накоплениях: сколько отложено, сколько можно отложить и когда накопится
+struct SavingsBook {
+    static let shareKey = "savingsShare"
+    static let defaultShare = 0.7
+
+    /// Месячная раскладка: откуда взялась сумма
+    struct Month {
+        let income: Double
+        let payments: Double
+        let spending: Double
+        let saving: Double
+    }
+
+    let goals: [Goal]
+    private let sums: [UUID: Double]
+    /// Трат записано мало — расчёт приблизительный
+    let isRough: Bool
+    let hasIncomes: Bool
+    let month: Month?
+    let hint: SavingsHint?
+    /// Поступления, с которых ещё можно отложить, на 10 лет вперёд
+    private let slots: [PlanSlot]
+    let forecasts: [UUID: GoalForecast]
+
+    init(goals: [Goal], entries: [GoalEntry], ledger: Ledger, incomes: [Income], expenses: [Expense], now: Date = .now) {
+        let cal = Calendar.current
+        let d = UserDefaults.standard
+        let balance = d.object(forKey: "balanceLoad") as? Bool ?? true
+        let share = d.object(forKey: Self.shareKey) as? Double ?? Self.defaultShare
+        let today = cal.startOfDay(for: now)
+        func days(_ a: Date, _ b: Date) -> Int { cal.dateComponents([.day], from: a, to: b).day ?? 0 }
+
+        self.goals = goals
+        var sums: [UUID: Double] = [:]
+        for e in entries { sums[e.goalID, default: 0] += e.amount }
+        self.sums = sums
+
+        // Обычные траты в день за последние 90 дней
+        let past = expenses.filter { $0.date < today }
+        let firstDay = past.map(\.date).min().map { cal.startOfDay(for: $0) }
+        let from = max(firstDay ?? today, cal.date(byAdding: .day, value: -90, to: today) ?? today)
+        let tracked = days(from, today)
+        let daily = tracked > 0 ? past.filter { $0.date >= from }.reduce(0) { $0 + $1.amount } / Double(tracked) : 0
+        isRough = tracked < 60
+        // Пока трат записано меньше двух недель, предлагаем вдвое осторожнее
+        let known = tracked >= 14
+        let useShare = known ? share : share / 2
+
+        let active = incomes.filter { $0.amount > 0 }.count
+        hasIncomes = active > 0
+        let alloc = active == 0 ? Allocation.empty
+            : Allocator.compute(ledger: ledger, incomes: incomes, period: Period.current, balance: balance)
+        let all = alloc.slots
+        let dayOf = all.map { cal.startOfDay(for: $0.date) }
+        // У последнего месяца окна ещё не видны платежи следующего, его не берём
+        let end = max(0, all.count - active)
+        let current = dayOf.lastIndex { $0 <= today }
+        let first = current ?? 0
+
+        guard active > 0, first < end else {
+            month = nil
+            hint = nil
+            slots = []
+            forecasts = [:]
+            return
+        }
+
+        let range = Array(first..<end)
+        let spend = range.map { k in k + 1 < all.count ? daily * Double(days(dayOf[k], dayOf[k + 1])) : 0 }
+        let free = range.enumerated().map { i, k in alloc.free(k) - spend[i] }
+        let caps = SavingsPlanner.capacity(free: free, share: useShare)
+        var plan = range.enumerated().map { i, k in
+            PlanSlot(key: Self.key(all[k]), incomeID: all[k].income.id, name: all[k].income.name,
+                     date: dayOf[k], amount: caps[i])
+        }
+
+        // Средний месяц по трём ближайшим
+        let near = Array(plan.indices.dropFirst(current == nil ? 0 : 1).prefix(active * 3))
+        if near.count == active * 3 {
+            func avg(_ v: (Int) -> Double) -> Double { near.reduce(0) { $0 + v($1) } / 3 }
+            month = Month(income: avg { all[range[$0]].budget }, payments: avg { alloc.load[range[$0]] },
+                          spending: avg { spend[$0] }, saving: SavingsPlanner.rounded(avg { plan[$0].amount }))
+        } else {
+            month = nil
+        }
+
+        let open = goals.filter { g in g.closedAt == nil && (g.isJar || g.target - (sums[g.id] ?? 0) > 0.5) }
+            .map { Self.planGoal($0, saved: sums[$0.id] ?? 0) }
+
+        // Пришедший доход: подсказку показываем 10 дней, пока с него не отложили
+        var nowHint: SavingsHint?
+        if let c = current {
+            let slot = plan[0]
+            let since = entries.filter { !$0.isInitial && $0.amount > 0 && $0.date >= slot.date }
+            let settled = since.contains { $0.slotKey == slot.key }
+            let fresh = days(slot.date, today) <= 10
+            if fresh && !settled {
+                var amount = slot.amount
+                var diff = 0.0
+                // Насколько траты между прошлым доходом и этим отличались от обычных
+                if known, c > 0, let firstDay, firstDay <= dayOf[c - 1] {
+                    let usual = daily * Double(days(dayOf[c - 1], dayOf[c]))
+                    let actual = expenses.filter { $0.date >= dayOf[c - 1] && $0.date < dayOf[c] }
+                        .reduce(0) { $0 + $1.amount }
+                    if abs(usual - actual) >= max(500, usual * 0.1) {
+                        diff = usual - actual
+                        amount = SavingsPlanner.rounded(min(max(0, amount + diff * useShare), amount * 2))
+                    }
+                }
+                let changed = amount != slot.amount
+                let already = since.reduce(0) { $0 + $1.amount }
+                let rest = max(0, amount - already)
+                let parts = SavingsPlanner.split(rest, open)
+                let sum = parts.reduce(0) { $0 + $1.amount }
+                if sum > 0 {
+                    nowHint = SavingsHint(kind: .now, slot: slot, amount: sum, parts: parts,
+                                          usual: changed && already == 0 && abs(sum - rest) < 0.5 ? slot.amount : nil,
+                                          difference: changed ? diff : 0)
+                } else if amount == 0 && already == 0 && !open.isEmpty {
+                    nowHint = SavingsHint(kind: .skip, slot: slot, amount: 0, parts: [],
+                                          difference: changed ? diff : 0)
+                }
+                plan[0].amount = sum
+            } else {
+                plan[0].amount = 0
+            }
+        }
+
+        if let nowHint {
+            hint = nowHint
+        } else if let next = plan.dropFirst(current == nil ? 0 : 1).first, !open.isEmpty {
+            let parts = SavingsPlanner.split(next.amount, open)
+            hint = SavingsHint(kind: .upcoming, slot: next, amount: parts.reduce(0) { $0 + $1.amount }, parts: parts)
+        } else {
+            hint = nil
+        }
+
+        slots = SavingsPlanner.extended(plan, perMonth: active)
+        forecasts = SavingsPlanner.forecast(slots, open)
+    }
+
+    static func load(_ ctx: ModelContext) -> SavingsBook {
+        func all<T: PersistentModel>(_ type: T.Type) -> [T] { (try? ctx.fetch(FetchDescriptor<T>())) ?? [] }
+        return SavingsBook(goals: all(Goal.self), entries: all(GoalEntry.self),
+                           ledger: Ledger(payments: all(Payment.self), records: all(PaymentRecord.self)),
+                           incomes: all(Income.self), expenses: all(Expense.self))
+    }
+
+    private static func key(_ s: IncomeSlot) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: s.date)
+        return "\(s.income.id.uuidString)-\((c.year ?? 0) * 10_000 + (c.month ?? 0) * 100 + (c.day ?? 0))"
+    }
+
+    private static func planGoal(_ g: Goal, saved: Double) -> PlanGoal {
+        PlanGoal(id: g.id, priority: g.priority, left: g.isJar ? nil : max(0, g.target - saved), created: g.createdAt)
+    }
+
+    func saved(_ g: Goal) -> Double { max(0, sums[g.id] ?? 0) }
+    func left(_ g: Goal) -> Double { max(0, g.target - saved(g)) }
+    func ratio(_ g: Goal) -> Double { g.target > 0 ? min(1, saved(g) / g.target) : 0 }
+    func isReady(_ g: Goal) -> Bool { !g.isJar && g.closedAt == nil && left(g) <= 0.5 }
+
+    var total: Double { goals.filter { $0.closedAt == nil }.reduce(0) { $0 + saved($1) } }
+
+    /// Копим сейчас: по приоритету, копилки последними
+    var active: [Goal] {
+        goals.filter { $0.closedAt == nil }
+            .sorted { PlanGoal.order(Self.planGoal($0, saved: 0), Self.planGoal($1, saved: 0)) }
+    }
+
+    var closed: [Goal] {
+        goals.filter { $0.closedAt != nil }.sorted { ($0.closedAt ?? .now) > ($1.closedAt ?? .now) }
+    }
+
+    func title(_ id: UUID) -> String { goals.first { $0.id == id }?.title ?? "" }
+
+    /// «на «Телевизор»» или «на 2 цели»
+    func purpose(_ parts: [PlanPart]) -> String {
+        parts.count == 1 ? "на «\(title(parts[0].goalID))»" : "на \(parts.count) \(ruGoals(parts.count))"
+    }
+
+    // MARK: Прогноз
+
+    /// Прогноз для цели из формы: ещё не сохранённой или изменённой
+    func preview(id: UUID, target: Double, saved: Double, priority: GoalPriority, created: Date) -> GoalForecast? {
+        var open = openGoals
+        open.removeAll { $0.id == id }
+        open.append(PlanGoal(id: id, priority: priority, left: target > 0 ? max(0, target - saved) : nil, created: created))
+        return SavingsPlanner.forecast(slots, open)[id]
+    }
+
+    private var openGoals: [PlanGoal] {
+        goals.filter { $0.closedAt == nil && ($0.isJar || left($0) > 0.5) }
+            .map { Self.planGoal($0, saved: saved($0)) }
+    }
+
+    /// Не успеваем к сроку: сколько нужно с каждого дохода и поможет ли высокий приоритет
+    func lateness(_ g: Goal) -> (perIncome: Double?, raiseHelps: Bool)? {
+        guard let deadline = g.deadline, g.closedAt == nil, !g.isJar, left(g) > 0.5, hasIncomes else { return nil }
+        let day = Calendar.current.startOfDay(for: deadline)
+        if let finish = forecasts[g.id]?.finish, finish <= day { return nil }
+        let today = Calendar.current.startOfDay(for: .now)
+        let count = slots.filter { $0.date > today && $0.date <= day }.count
+        var raised = false
+        if g.priority != .high,
+           let finish = preview(id: g.id, target: g.target, saved: saved(g), priority: .high, created: g.createdAt)?.finish {
+            raised = finish <= day
+        }
+        return (count > 0 ? (left(g) / Double(count) / 100).rounded(.up) * 100 : nil, raised)
+    }
+
+    /// Ближайшие напоминания в дни доходов
+    var reminders: [(slot: PlanSlot, amount: Double, parts: [PlanPart])] {
+        var open = openGoals
+        var out: [(slot: PlanSlot, amount: Double, parts: [PlanPart])] = []
+        for slot in slots.prefix(12) where slot.amount > 0 && out.count < 3 {
+            let parts = SavingsPlanner.split(slot.amount, open)
+            guard !parts.isEmpty else { break }
+            out.append((slot, parts.reduce(0) { $0 + $1.amount }, parts))
+            for p in parts {
+                if let i = open.firstIndex(where: { $0.id == p.goalID }), let left = open[i].left {
+                    open[i].left = left - p.amount
+                }
+            }
+        }
+        return out
+    }
+}
+
+func ruGoals(_ n: Int) -> String {
+    let n10 = n % 10, n100 = n % 100
+    if n10 == 1 && n100 != 11 { return "цель" }
+    if (2...4).contains(n10) && !(12...14).contains(n100) { return "цели" }
+    return "целей"
+}
+
+extension Date {
+    /// «в апреле», «в апреле 2028»
+    var inMonth: String {
+        let cal = Calendar.current
+        let year = cal.component(.year, from: self)
+        let far = Period.diff(Period.current, Period.of(self)) >= 12
+        return "в \(monthPrepositional)" + (far ? " \(year)" : "")
+    }
+}
+
+enum GoalActions {
+    /// Отложить по подсказке: по записи на каждую цель
+    static func apply(_ hint: SavingsHint, in ctx: ModelContext) {
+        for p in hint.parts { ctx.insert(GoalEntry(goalID: p.goalID, amount: p.amount, slotKey: hint.slot.key)) }
+        finish(ctx)
+    }
+
+    static func setClosed(_ g: Goal, _ closed: Bool, in ctx: ModelContext) {
+        g.closedAt = closed ? .now : nil
+        finish(ctx)
+    }
+
+    static func raisePriority(_ g: Goal, in ctx: ModelContext) {
+        g.priorityRaw = GoalPriority.high.rawValue
+        finish(ctx)
+    }
+
+    static func delete(_ e: GoalEntry, in ctx: ModelContext) {
+        ctx.delete(e)
+        finish(ctx)
+    }
+
+    static func delete(_ g: Goal, in ctx: ModelContext) {
+        let id = g.id
+        let mine = (try? ctx.fetch(FetchDescriptor<GoalEntry>(predicate: #Predicate { $0.goalID == id }))) ?? []
+        mine.forEach(ctx.delete)
+        ctx.delete(g)
+        finish(ctx)
+    }
+
+    static func finish(_ ctx: ModelContext) {
+        try? ctx.save()
+        Reminders.refresh(ctx)
+    }
+}

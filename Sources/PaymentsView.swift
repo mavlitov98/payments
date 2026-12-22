@@ -373,6 +373,7 @@ struct IncomeGroup: Identifiable {
 }
 
 struct IncomePromptCard: View {
+    var text = "Покажу, что оплачивать с аванса, а что с зарплаты"
     let action: () -> Void
 
     var body: some View {
@@ -381,7 +382,7 @@ struct IncomePromptCard: View {
                 SymbolTile(symbol: "banknote.fill", color: Tint.green, size: 42)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Укажи доходы").font(.body.weight(.semibold))
-                    Text("Покажу, что оплачивать с аванса, а что с зарплаты")
+                    Text(text)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.leading)
