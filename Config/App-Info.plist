@@ -6,10 +6,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>local.platezhi.app</string>
+			<string>local.payments.app</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>platezhi</string>
+				<string>payments</string>
 			</array>
 		</dict>
 	</array>

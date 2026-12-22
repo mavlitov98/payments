@@ -5,8 +5,8 @@ import SwiftUI
 /// Приложение пишет снимок в общий контейнер App Group, виджеты его читают.
 /// Отметки «оплачено» из виджета копятся в очереди и применяются приложением при открытии.
 enum SharedStore {
-    static let fallbackGroup = "group.app.platezhi.widgets"
-    static let widgetKind = "PlatezhiWidgets"
+    static let fallbackGroup = "group.app.payments.widgets"
+    static let widgetKind = "PaymentsWidgets"
 
     /// ID группы берём из профиля подписи: при переподписи его могут заменить
     static let groupID: String = {
@@ -213,16 +213,16 @@ extension Color {
 // MARK: - Ссылки в приложение
 
 enum DeepLink {
-    static let scheme = "platezhi"
+    static let scheme = "payments"
 
-    static let payments = URL(string: "platezhi://payments")!
-    static let credits = URL(string: "platezhi://credits")!
-    static let debts = URL(string: "platezhi://debts")!
-    static let expenses = URL(string: "platezhi://expenses")!
-    static let give = URL(string: "platezhi://debt/give")!
-    static let take = URL(string: "platezhi://debt/take")!
+    static let payments = URL(string: "payments://payments")!
+    static let credits = URL(string: "payments://credits")!
+    static let debts = URL(string: "payments://debts")!
+    static let expenses = URL(string: "payments://expenses")!
+    static let give = URL(string: "payments://debt/give")!
+    static let take = URL(string: "payments://debt/take")!
 
     static func newExpense(_ category: String? = nil) -> URL {
-        URL(string: "platezhi://expense/new" + (category.map { "?cat=\($0)" } ?? ""))!
+        URL(string: "payments://expense/new" + (category.map { "?cat=\($0)" } ?? ""))!
     }
 }

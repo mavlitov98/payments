@@ -3,7 +3,7 @@ import SwiftData
 import UserNotifications
 
 @main
-struct PlatezhiApp: App {
+struct PaymentsApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {

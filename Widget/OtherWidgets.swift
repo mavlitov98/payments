@@ -2,7 +2,7 @@ import WidgetKit
 import SwiftUI
 
 @main
-struct PlatezhiWidgets: WidgetBundle {
+struct PaymentsWidgets: WidgetBundle {
     var body: some Widget {
         UpcomingWidget()
         MonthWidget()

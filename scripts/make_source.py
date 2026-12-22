@@ -12,10 +12,10 @@ import zipfile
 
 ipa, repo, tag, notes, out = sys.argv[1:6]
 with zipfile.ZipFile(ipa) as z:
-    info = plistlib.loads(z.read("Payload/Platezhi.app/Info.plist"))
+    info = plistlib.loads(z.read("Payload/Payments.app/Info.plist"))
 
 version = info["CFBundleShortVersionString"]
-url = f"https://github.com/{repo}/releases/download/{tag}/Platezhi.ipa"
+url = f"https://github.com/{repo}/releases/download/{tag}/Payments.ipa"
 date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 size = os.path.getsize(ipa)
 # Ссылка привязана к тегу: новая версия даёт новый адрес, и SideStore не держит старую картинку из кэша
@@ -24,12 +24,12 @@ about = "Учёт кредитов, платежей, долгов и расхо
 
 source = {
     "name": "Платежи",
-    "identifier": "local.platezhi.source",
+    "identifier": "local.payments.source",
     "iconURL": icon,
     "apps": [{
         "name": info["CFBundleDisplayName"],
         "bundleIdentifier": info["CFBundleIdentifier"],
-        "developerName": "Platezhi",
+        "developerName": "Payments",
         "subtitle": "Кредиты, платежи и расходы",
         "localizedDescription": about,
         "iconURL": icon,

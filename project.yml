@@ -1,6 +1,6 @@
-name: Platezhi
+name: Payments
 options:
-  bundleIdPrefix: local.platezhi
+  bundleIdPrefix: local.payments
   developmentLanguage: ru
   deploymentTarget:
     iOS: "26.0"
@@ -10,7 +10,7 @@ settings:
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
-  Platezhi:
+  Payments:
     type: application
     platform: iOS
     sources:
@@ -20,11 +20,11 @@ targets:
         excludes:
           - "**/*.md"
     dependencies:
-      - target: PlatezhiWidget
+      - target: PaymentsWidget
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: local.platezhi.app
-        PRODUCT_NAME: Platezhi
+        PRODUCT_BUNDLE_IDENTIFIER: local.payments.app
+        PRODUCT_NAME: Payments
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: Config/App-Info.plist
         CODE_SIGN_ENTITLEMENTS: Config/App.entitlements
@@ -38,7 +38,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Graphite AppIcon-Emerald AppIcon-Sunset AppIcon-Amethyst AppIcon-OLED"
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
-  PlatezhiWidget:
+  PaymentsWidget:
     type: app-extension
     platform: iOS
     sources:
@@ -46,8 +46,8 @@ targets:
       - path: Shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: local.platezhi.app.widget
-        PRODUCT_NAME: PlatezhiWidget
+        PRODUCT_BUNDLE_IDENTIFIER: local.payments.app.widget
+        PRODUCT_NAME: PaymentsWidget
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: Config/Widget-Info.plist
         CODE_SIGN_ENTITLEMENTS: Config/Widget.entitlements
@@ -55,7 +55,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         SKIP_INSTALL: YES
 schemes:
-  Platezhi:
+  Payments:
     build:
       targets:
-        Platezhi: all
+        Payments: all
