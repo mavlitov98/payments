@@ -115,7 +115,7 @@ enum WidgetSync {
 
     private static func badge(_ p: Payment) -> WBadge {
         if let b = p.bank {
-            return WBadge(letter: b.letter, color: b.color, darkText: b.dark)
+            return WBadge(letter: b.letter, color: b.color, darkText: b.dark, bank: b.id)
         }
         if p.icon.hasPrefix("cat:"), let c = PaymentCategory(rawValue: String(p.icon.dropFirst(4))) {
             return WBadge(symbol: c.symbol, color: hex(c.color))

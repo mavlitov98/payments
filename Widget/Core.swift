@@ -186,12 +186,30 @@ struct BadgeView: View {
     let pal: Pal
     var size: CGFloat = 28
 
+    /// Логотип — только в цветном режиме: в тонированном система закрасила бы его целиком
+    private var logo: UIImage? {
+        guard pal.full, let bank = badge.bank else { return nil }
+        return UIImage(named: "bank_\(bank)")
+    }
+
     var body: some View {
+        if let logo {
+            Image(uiImage: logo)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+        } else {
+            plate
+        }
+    }
+
+    private var plate: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.29, style: .continuous)
         // Буква банка — на фирменном цвете; символ категории — цветной глиф на стекле
         let glass = pal.full && badge.symbol != nil
         let tint = Color(rgb: badge.color)
-        ZStack {
+        return ZStack {
             if glass {
                 shape.fill(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.05)],
                                           startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -389,12 +407,12 @@ extension WidgetSnapshot {
         s.period = period
         s.hasIncomes = true
         s.payments = [
-            pay("Ипотека", "Сбербанк", WBadge(letter: "С", color: 0x21A038), 35437, 1, "Зарплата"),
-            pay("Кредитная карта", "Т-Банк", WBadge(letter: "Т", color: 0xFFDD2D, darkText: true), 12500, 3, "Зарплата"),
+            pay("Ипотека", "Сбербанк", WBadge(letter: "С", color: 0x21A038, bank: "sber"), 35437, 1, "Зарплата"),
+            pay("Кредитная карта", "Т-Банк", WBadge(letter: "Т", color: 0xFFDD2D, darkText: true, bank: "tbank"), 12500, 3, "Зарплата"),
             pay("Коммуналка", "ЖКХ", WBadge(symbol: "bolt.fill", color: 0xFFD95A), 6840, 5, "Зарплата"),
-            pay("Рассрочка", "Альфа-Банк", WBadge(letter: "А", color: 0xEF3124), 8990, 8, "Аванс"),
+            pay("Рассрочка", "Альфа-Банк", WBadge(letter: "А", color: 0xEF3124, bank: "alfa"), 8990, 8, "Аванс"),
             pay("Связь", "МТС", WBadge(symbol: "phone.fill", color: 0xC99BFF), 650, 11, "Аванс"),
-            pay("Автокредит", "ВТБ", WBadge(letter: "ВТБ", color: 0x0A2896), 21300, -5, "Зарплата", paid: true)
+            pay("Автокредит", "ВТБ", WBadge(letter: "ВТБ", color: 0x0A2896, bank: "vtb"), 21300, -5, "Зарплата", paid: true)
         ]
         s.incomes = [WIncome(title: "Аванс", date: day(8), free: 35360), WIncome(title: "Зарплата", date: day(24), free: 35223)]
         s.people = [
@@ -414,9 +432,9 @@ extension WidgetSnapshot {
         ]
         s.quick = s.expSplit
         s.credits = [
-            WCredit(title: "Ипотека", badge: WBadge(letter: "С", color: 0x21A038), balance: 3_240_000, monthly: 35437,
+            WCredit(title: "Ипотека", badge: WBadge(letter: "С", color: 0x21A038, bank: "sber"), balance: 3_240_000, monthly: 35437,
                     paidCount: 58, totalCount: 240, end: cal.date(byAdding: .year, value: 15, to: now)),
-            WCredit(title: "Автокредит", badge: WBadge(letter: "ВТБ", color: 0x0A2896), balance: 412_000, monthly: 21300,
+            WCredit(title: "Автокредит", badge: WBadge(letter: "ВТБ", color: 0x0A2896, bank: "vtb"), balance: 412_000, monthly: 21300,
                     paidCount: 31, totalCount: 60, end: cal.date(byAdding: .year, value: 2, to: now))
         ]
         return s

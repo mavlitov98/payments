@@ -44,6 +44,9 @@ targets:
     sources:
       - path: Widget
       - path: Shared
+      - path: Resources/BankLogos
+        excludes:
+          - "**/*.md"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.payments.app.widget

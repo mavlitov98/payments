@@ -103,12 +103,14 @@ struct PendingPaid: Codable, Hashable {
     var amount: Double
 }
 
-/// Значок: буква банка или символ категории на цветной плашке
+/// Значок: логотип банка, а если его нет — буква или символ категории на цветной плашке
 struct WBadge: Codable, Hashable {
     var letter: String?
     var symbol: String?
     var color: UInt32
     var darkText: Bool = false
+    /// ID банка: логотип bank_<id>.png
+    var bank: String?
 }
 
 struct WPayment: Codable, Hashable, Identifiable {
