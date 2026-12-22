@@ -537,13 +537,16 @@ struct InlineValueField: View {
 
 /// Переключатель «один из нескольких» цвета темы (системный сегментный цвет темы не берёт).
 /// Выбранный вариант — подложка цвета темы, она плавно переезжает между вариантами.
+/// Место подложки считается внутри самого переключателя: если вместе с выбором меняется высота
+/// соседних блоков, подложка едет вместе с рамкой и не выскакивает из неё.
 struct ThemeSegmented<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [(value: Value, title: String)]
-    @Namespace private var ns
+
+    private let gap: CGFloat = 4
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: gap) {
             ForEach(options.indices, id: \.self) { i in
                 let option = options[i]
                 let on = option.value == selection
@@ -557,21 +560,27 @@ struct ThemeSegmented<Value: Hashable>: View {
                         .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity)
                         .frame(height: 36)
-                        .background {
-                            if on {
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(accentBlue)
-                                    .matchedGeometryEffect(id: "selection", in: ns)
-                            }
-                        }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        .background {
+            GeometryReader { geo in
+                if let index = options.firstIndex(where: { $0.value == selection }) {
+                    let count = CGFloat(options.count)
+                    let width = max(0, (geo.size.width - gap * (count - 1)) / count)
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(accentBlue)
+                        .frame(width: width)
+                        .offset(x: CGFloat(index) * (width + gap))
+                }
+            }
+        }
         .padding(4)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.08)))
+        .geometryGroup()
     }
 }
 

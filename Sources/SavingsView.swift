@@ -772,19 +772,18 @@ struct GoalEditor: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     }
-                    if goal == nil {
-                        HStack {
-                            Text("Уже накоплено")
-                            Spacer()
-                            InlineNumberField(text: $initial, unit: "₽")
-                        }
-                    }
                 } header: {
                     VStack(spacing: 12) {
                         ThemeSegmented(selection: $isJar,
                                        options: [(value: false, title: "Покупка"), (value: true, title: "Копилка")])
-                        if !isJar {
-                            AmountField(title: "Сколько стоит", text: $target)
+                        // Крупное поле остаётся на месте в обоих режимах, меняется только его смысл
+                        if !isJar || goal == nil {
+                            AmountField(title: isJar ? "Уже накоплено" : "Сколько стоит",
+                                        text: isJar ? $initial : $target)
+                                .transition(.opacity)
+                        }
+                        if !isJar, goal == nil {
+                            SmallAmountField(title: "Уже накоплено", text: $initial, unit: "₽")
                                 .transition(.opacity)
                         }
                     }
