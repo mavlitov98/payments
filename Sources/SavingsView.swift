@@ -198,7 +198,7 @@ private struct HintCard: View {
 }
 
 /// Кнопка во всю ширину, как на пустых экранах
-private struct CapsuleButton: View {
+struct CapsuleButton: View {
     let title: String
     let prominent: Bool
     let action: () -> Void
@@ -385,7 +385,7 @@ struct GoalDetailView: View {
                 progress(book)
                 if let url = goal.url { shop(url) }
                 if let late = book.lateness(goal) { warning(late) }
-                if goal.closedAt == nil { plan(book) }
+                if goal.closedAt == nil { GoalPlan(goal: goal, book: book) }
                 if !list.isEmpty { history(list) }
             }
             .padding(.horizontal, 20)
@@ -395,6 +395,7 @@ struct GoalDetailView: View {
             .animation(.snappy, value: goal.closedAt)
         }
         .scrollIndicators(.hidden)
+        .scrollDismissesKeyboard(.interactively)
         .background(AppBackground())
         .navigationTitle(goal.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -528,53 +529,8 @@ struct GoalDetailView: View {
         .transition(.scale(scale: 0.96).combined(with: .opacity))
     }
 
-    @ViewBuilder
-    private func plan(_ book: SavingsBook) -> some View {
-        let f = book.forecasts[goal.id]
-        GlassSection(title: "План") {
-            VStack(spacing: 0) {
-                if let f, let start = f.start {
-                    ForEach(f.parts, id: \.slot.key) { part in
-                        planRow("\(part.slot.name), \(part.slot.date.dayMonth)", part.amount.rubWhole)
-                        thinLine
-                    }
-                    if start.daysFromToday > 31 {
-                        planRow("Начнёшь копить", start.dayMonth)
-                        thinLine
-                    }
-                }
-                if !goal.isJar && !book.isReady(goal) {
-                    planRow("Накопишь", f?.finish.map(Self.dateText) ?? "пока не посчитать")
-                    thinLine
-                }
-                if let deadline = goal.deadline {
-                    planRow("Нужно к", Self.dateText(deadline))
-                    thinLine
-                }
-                planRow("Приоритет", goal.priority.title)
-            }
-        }
-    }
-
-    private static func dateText(_ d: Date) -> String {
-        Calendar.current.isDate(d, equalTo: .now, toGranularity: .year) || d.daysFromToday < 300
-            ? d.dayMonth : d.monthTitle
-    }
-
     private var thinLine: some View {
         Rectangle().fill(.white.opacity(0.1)).frame(height: 0.5).padding(.leading, 18)
-    }
-
-    private func planRow(_ title: String, _ value: String) -> some View {
-        HStack(spacing: 12) {
-            Text(title).foregroundStyle(.secondary)
-            Spacer(minLength: 8)
-            Text(value).fontWeight(.semibold).monospacedDigit().contentTransition(.numericText())
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
     }
 
     private func history(_ list: [GoalEntry]) -> some View {
@@ -918,6 +874,7 @@ struct GoalEditor: View {
         guard !isJar, let price = parseAmount(target) else { return nil }
         let saved = goal.map { book.saved($0) } ?? parseAmount(initial) ?? 0
         return book.preview(id: draftID, target: price, saved: saved, priority: priority,
+                            fixed: goal.flatMap { $0.isFixed ? $0.fixedAmount : nil },
                             created: goal?.createdAt ?? .now)?.finish
     }
 

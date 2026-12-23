@@ -20,6 +20,8 @@ struct PlanGoal {
     var priority: GoalPriority
     /// Сколько осталось накопить; nil — копилка без суммы
     var left: Double?
+    /// Своя сумма с каждого дохода; nil — сумму считает приложение
+    var fixed: Double? = nil
     let created: Date
 
     static func order(_ a: PlanGoal, _ b: PlanGoal) -> Bool {
@@ -36,6 +38,10 @@ struct PlanSlot {
     let name: String
     let date: Date
     var amount: Double
+    /// С этого поступления уже отложили или время прошло
+    var closed = false
+    /// Сколько уже отложено на цели после этого поступления
+    var done: [UUID: Double] = [:]
 }
 
 struct PlanPart {
@@ -50,12 +56,10 @@ struct PlanShare {
 }
 
 struct GoalForecast {
-    /// Когда на цель пойдут первые деньги
-    var start: Date?
     /// Когда накопится вся сумма; nil — не раньше чем через 10 лет
     var finish: Date?
-    /// Ближайшая сумма с каждого дохода
-    var parts: [PlanShare] = []
+    /// Все будущие взносы по порядку
+    var steps: [PlanShare] = []
 }
 
 /// Чистый расчёт накоплений, без базы и экрана
@@ -95,11 +99,20 @@ enum SavingsPlanner {
         zip(free, reserves(free: free)).map { rounded(max(0, $0 - $1) * share) }
     }
 
-    /// Делит сумму между целями: по приоритету, при равном — поровну, копилкам — что осталось
-    static func split(_ amount: Double, _ goals: [PlanGoal]) -> [PlanPart] {
+    /// Делит сумму между целями. Сначала цели со своей суммой: они получают её целиком, даже если
+    /// свободных денег меньше. Остальное — по приоритету, при равном поровну, копилкам что осталось
+    static func split(_ amount: Double, _ goals: [PlanGoal], done: [UUID: Double] = [:]) -> [PlanPart] {
         let sorted = goals.filter { ($0.left ?? 1) > 0.5 }.sorted(by: PlanGoal.order)
         var left = amount
         var got: [UUID: Double] = [:]
+
+        for g in sorted {
+            guard let fixed = g.fixed else { continue }
+            let sum = min(max(0, fixed - (done[g.id] ?? 0)), g.left ?? .infinity)
+            got[g.id] = sum
+            left -= sum
+        }
+        let smart = sorted.filter { $0.fixed == nil }
 
         func fill(_ group: [PlanGoal]) {
             var open = group
@@ -123,8 +136,8 @@ enum SavingsPlanner {
             }
         }
 
-        for p in GoalPriority.allCases { fill(sorted.filter { $0.left != nil && $0.priority == p }) }
-        for p in GoalPriority.allCases { fill(sorted.filter { $0.left == nil && $0.priority == p }) }
+        for p in GoalPriority.allCases { fill(smart.filter { $0.left != nil && $0.priority == p }) }
+        for p in GoalPriority.allCases { fill(smart.filter { $0.left == nil && $0.priority == p }) }
         return sorted.compactMap { g in
             guard let sum = got[g.id], sum > 0.5 else { return nil }
             return PlanPart(goalID: g.id, amount: sum)
@@ -135,28 +148,16 @@ enum SavingsPlanner {
     static func forecast(_ slots: [PlanSlot], _ goals: [PlanGoal]) -> [UUID: GoalForecast] {
         var goals = goals
         var out = Dictionary(uniqueKeysWithValues: goals.map { ($0.id, GoalForecast()) })
-        for slot in slots where slot.amount > 0 {
-            for part in split(slot.amount, goals) {
+        for slot in slots where !slot.closed {
+            for part in split(slot.amount, goals, done: slot.done) {
                 guard let i = goals.firstIndex(where: { $0.id == part.goalID }) else { continue }
-                var f = out[part.goalID] ?? GoalForecast()
-                if f.start == nil { f.start = slot.date }
-                let share = PlanShare(slot: slot, amount: part.amount)
-                if let k = f.parts.firstIndex(where: { $0.slot.incomeID == slot.incomeID }) {
-                    // Первый раз достался только остаток от другой цели — показываем обычную сумму
-                    let was = f.parts[k]
-                    if was.slot.date == f.start, was.amount < was.slot.amount, was.amount < part.amount {
-                        f.parts[k] = share
-                    }
-                } else {
-                    f.parts.append(share)
-                }
+                out[part.goalID]?.steps.append(PlanShare(slot: slot, amount: part.amount))
                 if let left = goals[i].left {
                     goals[i].left = left - part.amount
-                    if left - part.amount <= 0.5 { f.finish = slot.date }
+                    if left - part.amount <= 0.5 { out[part.goalID]?.finish = slot.date }
                 }
-                out[part.goalID] = f
             }
-            if !goals.contains(where: { ($0.left ?? 0) > 0.5 }) && !goals.contains(where: { $0.left == nil }) { break }
+            if !goals.contains(where: { ($0.left ?? 1) > 0.5 }) { break }
         }
         return out
     }

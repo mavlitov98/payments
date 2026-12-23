@@ -17,6 +17,10 @@ final class Goal {
     var createdAt: Date = Date()
     /// Когда куплено; nil — ещё копим
     var closedAt: Date?
+    /// Откладывать свою сумму с каждого дохода вместо умного расчёта
+    var isFixed: Bool = false
+    /// Помним и при умном расчёте, чтобы вернуться к ней одним нажатием
+    var fixedAmount: Double = 0
 
     init(title: String, target: Double) {
         self.title = title
@@ -73,13 +77,22 @@ struct SavingsHint {
 
     /// Откуда взялась сумма
     struct Budget {
-        /// Остаток дохода после платежей
-        let free: Double
+        let income: Double
+        let payments: Double
+        let days: Int
+        let share: Double
+        /// Сколько выходит отложить по умному расчёту
+        let amount: Double
         /// Обычные траты до следующего дохода
         let spending: Double
         /// Придержать: на следующем доходе не хватит
         let reserve: Double
         let until: Date
+
+        /// Остаток дохода после платежей
+        var free: Double { income - payments }
+        /// Остаток после платежей, жизни и запаса на следующий доход
+        var rest: Double { max(0, free - spending - reserve) }
     }
 }
 
@@ -106,6 +119,8 @@ struct SavingsBook {
     /// Поступления, с которых ещё можно отложить, на 10 лет вперёд
     private let slots: [PlanSlot]
     let forecasts: [UUID: GoalForecast]
+    /// Раскладка по поступлению, для ближайших месяцев
+    let budgets: [String: SavingsHint.Budget]
 
     init(goals: [Goal], entries: [GoalEntry], ledger: Ledger, incomes: [Income], expenses: [Expense], now: Date = .now) {
         let cal = Calendar.current
@@ -146,6 +161,7 @@ struct SavingsBook {
             hint = nil
             slots = []
             forecasts = [:]
+            budgets = [:]
             return
         }
 
@@ -157,12 +173,16 @@ struct SavingsBook {
         func budget(_ i: Int) -> SavingsHint.Budget? {
             let k = range[i]
             guard k + 1 < all.count else { return nil }
-            return .init(free: alloc.free(k), spending: spend[i], reserve: reserves[i], until: dayOf[k + 1])
+            return .init(income: all[k].budget, payments: alloc.load[k], days: days(dayOf[k], dayOf[k + 1]),
+                         share: useShare, amount: caps[i], spending: spend[i], reserve: reserves[i], until: dayOf[k + 1])
         }
         var plan = range.enumerated().map { i, k in
             PlanSlot(key: Self.key(all[k]), incomeID: all[k].income.id, name: all[k].income.name,
                      date: dayOf[k], amount: caps[i])
         }
+
+        budgets = Dictionary(plan.indices.compactMap { i in budget(i).map { (plan[i].key, $0) } },
+                             uniquingKeysWith: { a, _ in a })
 
         // Средний месяц по трём ближайшим
         let near = Array(plan.indices.dropFirst(current == nil ? 0 : 1).prefix(active * 3))
@@ -200,8 +220,12 @@ struct SavingsBook {
                 let changed = amount != slot.amount
                 let already = since.reduce(0) { $0 + $1.amount }
                 let rest = max(0, amount - already)
-                let parts = SavingsPlanner.split(rest, open)
+                var done: [UUID: Double] = [:]
+                for e in since { done[e.goalID, default: 0] += e.amount }
+                let parts = SavingsPlanner.split(rest, open, done: done)
                 let sum = parts.reduce(0) { $0 + $1.amount }
+                // Своя сумма от трат не зависит, объяснять разницу незачем
+                if !open.contains(where: { $0.fixed == nil }) { diff = 0 }
                 if sum > 0 {
                     nowHint = SavingsHint(kind: .now, slot: slot, amount: sum, parts: parts,
                                           usual: changed && already == 0 && abs(sum - rest) < 0.5 ? slot.amount : nil,
@@ -210,9 +234,10 @@ struct SavingsBook {
                     nowHint = SavingsHint(kind: .skip, slot: slot, amount: 0, parts: [],
                                           difference: changed ? diff : 0, budget: budget(0))
                 }
-                plan[0].amount = sum
+                plan[0].amount = rest
+                plan[0].done = done
             } else {
-                plan[0].amount = 0
+                plan[0].closed = true
             }
         }
 
@@ -243,7 +268,8 @@ struct SavingsBook {
     }
 
     private static func planGoal(_ g: Goal, saved: Double) -> PlanGoal {
-        PlanGoal(id: g.id, priority: g.priority, left: g.isJar ? nil : max(0, g.target - saved), created: g.createdAt)
+        PlanGoal(id: g.id, priority: g.priority, left: g.isJar ? nil : max(0, g.target - saved),
+                 fixed: g.isFixed ? g.fixedAmount : nil, created: g.createdAt)
     }
 
     func saved(_ g: Goal) -> Double { max(0, sums[g.id] ?? 0) }
@@ -273,10 +299,12 @@ struct SavingsBook {
     // MARK: Прогноз
 
     /// Прогноз для цели из формы: ещё не сохранённой или изменённой
-    func preview(id: UUID, target: Double, saved: Double, priority: GoalPriority, created: Date) -> GoalForecast? {
+    func preview(id: UUID, target: Double, saved: Double, priority: GoalPriority, fixed: Double?,
+                 created: Date) -> GoalForecast? {
         var open = openGoals
         open.removeAll { $0.id == id }
-        open.append(PlanGoal(id: id, priority: priority, left: target > 0 ? max(0, target - saved) : nil, created: created))
+        open.append(PlanGoal(id: id, priority: priority, left: target > 0 ? max(0, target - saved) : nil,
+                             fixed: fixed, created: created))
         return SavingsPlanner.forecast(slots, open)[id]
     }
 
@@ -290,23 +318,50 @@ struct SavingsBook {
         guard let deadline = g.deadline, g.closedAt == nil, !g.isJar, left(g) > 0.5, hasIncomes else { return nil }
         let day = Calendar.current.startOfDay(for: deadline)
         if let finish = forecasts[g.id]?.finish, finish <= day { return nil }
-        let today = Calendar.current.startOfDay(for: .now)
-        let count = slots.filter { $0.date > today && $0.date <= day }.count
         var raised = false
-        if g.priority != .high,
-           let finish = preview(id: g.id, target: g.target, saved: saved(g), priority: .high, created: g.createdAt)?.finish {
+        if g.priority != .high, !g.isFixed,
+           let finish = preview(id: g.id, target: g.target, saved: saved(g), priority: .high, fixed: nil,
+                                created: g.createdAt)?.finish {
             raised = finish <= day
         }
-        return (count > 0 ? (left(g) / Double(count) / 100).rounded(.up) * 100 : nil, raised)
+        return (perIncome(g), raised)
+    }
+
+    /// Сколько откладывать с каждого дохода, чтобы успеть к сроку
+    func perIncome(_ g: Goal) -> Double? {
+        guard let deadline = g.deadline, !g.isJar, left(g) > 0.5 else { return nil }
+        let day = Calendar.current.startOfDay(for: deadline)
+        let today = Calendar.current.startOfDay(for: .now)
+        let count = slots.filter { $0.date > today && $0.date <= day }.count
+        return count > 0 ? (left(g) / Double(count) / 100).rounded(.up) * 100 : nil
+    }
+
+    /// Первый доход, на котором своих сумм больше, чем свободных денег
+    func shortage(_ g: Goal) -> (slot: PlanSlot, rest: Double, lack: Double)? {
+        guard g.isFixed else { return nil }
+        let fixed = goals.filter { $0.isFixed && $0.closedAt == nil }
+        for step in forecasts[g.id]?.steps ?? [] {
+            guard let b = budgets[step.slot.key] else { continue }
+            let sum = fixed.reduce(0) { total, goal in
+                total + (forecasts[goal.id]?.steps.first { $0.slot.key == step.slot.key }?.amount ?? 0)
+            }
+            if sum - b.rest >= 100 { return (step.slot, b.rest, sum - b.rest) }
+        }
+        return nil
+    }
+
+    /// С чего начать, когда выбирают свою сумму: чтобы успеть к сроку, иначе ближайшая по расчёту
+    func suggestedFixed(_ g: Goal) -> Double {
+        perIncome(g) ?? forecasts[g.id]?.steps.first.map { SavingsPlanner.rounded($0.amount) }.flatMap { $0 > 0 ? $0 : nil } ?? 5_000
     }
 
     /// Ближайшие напоминания в дни доходов
     var reminders: [(slot: PlanSlot, amount: Double, parts: [PlanPart])] {
         var open = openGoals
         var out: [(slot: PlanSlot, amount: Double, parts: [PlanPart])] = []
-        for slot in slots.prefix(12) where slot.amount > 0 && out.count < 3 {
-            let parts = SavingsPlanner.split(slot.amount, open)
-            guard !parts.isEmpty else { break }
+        for slot in slots.prefix(12) where !slot.closed && out.count < 3 {
+            let parts = SavingsPlanner.split(slot.amount, open, done: slot.done)
+            guard !parts.isEmpty else { continue }
             out.append((slot, parts.reduce(0) { $0 + $1.amount }, parts))
             for p in parts {
                 if let i = open.firstIndex(where: { $0.id == p.goalID }), let left = open[i].left {
@@ -344,6 +399,12 @@ enum GoalActions {
 
     static func setClosed(_ g: Goal, _ closed: Bool, in ctx: ModelContext) {
         g.closedAt = closed ? .now : nil
+        finish(ctx)
+    }
+
+    static func setFixed(_ g: Goal, _ fixed: Bool, start: Double, in ctx: ModelContext) {
+        if fixed && g.fixedAmount <= 0 { g.fixedAmount = start }
+        g.isFixed = fixed
         finish(ctx)
     }
 

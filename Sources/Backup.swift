@@ -34,6 +34,7 @@ struct BackupFile: Codable {
     struct GoalDTO: Codable {
         var id: UUID, title: String, target: Double, link: String, photo: Data?, priority: Int
         var deadline: Date?, createdAt: Date, closedAt: Date?
+        var isFixed: Bool?, fixedAmount: Double?
     }
     struct GoalEntryDTO: Codable {
         var id: UUID, goalID: UUID, amount: Double, date: Date, isInitial: Bool, slotKey: String
@@ -92,7 +93,8 @@ enum Backup {
         }
         f.goals = all(ctx, Goal.self).map {
             .init(id: $0.id, title: $0.title, target: $0.target, link: $0.link, photo: $0.photo,
-                  priority: $0.priorityRaw, deadline: $0.deadline, createdAt: $0.createdAt, closedAt: $0.closedAt)
+                  priority: $0.priorityRaw, deadline: $0.deadline, createdAt: $0.createdAt, closedAt: $0.closedAt,
+                  isFixed: $0.isFixed, fixedAmount: $0.fixedAmount)
         }
         f.goalEntries = all(ctx, GoalEntry.self).map {
             .init(id: $0.id, goalID: $0.goalID, amount: $0.amount, date: $0.date,
@@ -192,6 +194,8 @@ enum Backup {
             g.deadline = x.deadline
             g.createdAt = x.createdAt
             g.closedAt = x.closedAt
+            g.isFixed = x.isFixed ?? false
+            g.fixedAmount = x.fixedAmount ?? 0
             ctx.insert(g)
         }
         for x in f.goalEntries ?? [] {
