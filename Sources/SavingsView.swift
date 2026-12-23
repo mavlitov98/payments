@@ -210,12 +210,10 @@ private struct WholePhoto: View {
     }
 }
 
-/// Фото во всю ширину
+/// Фото во всю ширину, высота по его пропорциям: от квадрата до 2:1.
+/// Одинаково выглядит в цели и в её редактировании
 private struct WidePhoto: View {
     let image: UIImage
-    /// nil — высота по пропорциям фото: от квадрата до 2:1
-    var height: CGFloat? = nil
-    let radius: CGFloat
 
     private var ratio: CGFloat {
         guard image.size.height > 0 else { return 1.6 }
@@ -223,20 +221,13 @@ private struct WidePhoto: View {
     }
 
     var body: some View {
-        area
+        Color.clear
+            .aspectRatio(ratio, contentMode: .fit)
+            .frame(maxWidth: .infinity)
             .overlay { WholePhoto(image: image) }
-            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .clipped()
             .contentShape(Rectangle())
             .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private var area: some View {
-        if let height {
-            Color.clear.frame(maxWidth: .infinity).frame(height: height)
-        } else {
-            Color.clear.aspectRatio(ratio, contentMode: .fit).frame(maxWidth: .infinity)
-        }
     }
 }
 
@@ -420,7 +411,7 @@ struct GoalDetailView: View {
         let img = GoalPhoto.image(goal)
         if img != nil || goal.url != nil {
             VStack(spacing: 0) {
-                if let img { WidePhoto(image: img, radius: 0) }
+                if let img { WidePhoto(image: img) }
                 if let url = goal.url { shop(url) }
             }
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
@@ -745,7 +736,7 @@ struct GoalEditor: View {
     @ViewBuilder
     private var photoBlock: some View {
         if let photo, let img = UIImage(data: photo) {
-            WidePhoto(image: img, height: 170, radius: 0)
+            WidePhoto(image: img)
                 .overlay(alignment: .bottomTrailing) {
                     HStack(spacing: 8) {
                         PhotosPicker(selection: $photoItem, matching: .images) { photoLabel("Сменить фото", "camera") }
