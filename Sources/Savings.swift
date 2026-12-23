@@ -276,7 +276,7 @@ struct SavingsBook {
 
     var total: Double { goals.filter { $0.closedAt == nil }.reduce(0) { $0 + saved($1) } }
 
-    /// Копим сейчас: по приоритету, копилки последними
+    /// Копим сейчас: по приоритету
     var active: [Goal] {
         goals.filter { $0.closedAt == nil }
             .sorted { PlanGoal.order(Self.planGoal($0, saved: 0), Self.planGoal($1, saved: 0)) }

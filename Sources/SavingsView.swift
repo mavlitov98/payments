@@ -262,9 +262,9 @@ private struct GoalCard: View {
                     .monospacedDigit()
                     .contentTransition(.numericText())
             }
-            Text(goal.isJar ? "Без цели и срока" : "\(goal.priority.title) приоритет")
+            Text("\(goal.priority.title) приоритет")
                 .font(.footnote)
-                .foregroundStyle(!goal.isJar && goal.priority == .high ? accentBlue : Color.secondary)
+                .foregroundStyle(goal.priority == .high ? accentBlue : Color.secondary)
             if !goal.isJar {
                 GoalBar(ratio: book.ratio(goal))
                 HStack(spacing: 8) {
@@ -672,7 +672,7 @@ struct GoalEditor: View {
                     }
                     .amountHeader()
                 } footer: {
-                    Text(isJar ? "Копилки пополняются после всех покупок"
+                    Text(isJar ? "Выше покупок — копилке 70% денег, наравне — половина, ниже — что останется"
                                : "Деньги сначала идут на цели с высоким приоритетом")
                 }
                 .glassRows()

@@ -25,8 +25,8 @@ struct PlanGoal {
     let created: Date
 
     static func order(_ a: PlanGoal, _ b: PlanGoal) -> Bool {
-        if (a.left == nil) != (b.left == nil) { return b.left == nil }   // копилки последними
         if a.priority != b.priority { return a.priority.rawValue < b.priority.rawValue }
+        if (a.left == nil) != (b.left == nil) { return b.left == nil }   // при равном покупки выше копилок
         return a.created < b.created
     }
 }
@@ -99,8 +99,13 @@ enum SavingsPlanner {
         zip(free, reserves(free: free)).map { rounded(max(0, $0 - $1) * share) }
     }
 
+    /// Сколько берёт копилка, если ниже неё по приоритету ещё есть цели. Копилка не заканчивается,
+    /// поэтому всё ей отдавать нельзя: остальные цели не дождались бы очереди
+    static let jarShare = 0.7
+
     /// Делит сумму между целями. Сначала цели со своей суммой: они получают её целиком, даже если
-    /// свободных денег меньше. Остальное — по приоритету, при равном поровну, копилкам что осталось
+    /// свободных денег меньше. Остальное — по приоритету, при равном поровну.
+    /// Копилка выше остальных берёт 70%, наравне с покупками — половину, ниже — что осталось
     static func split(_ amount: Double, _ goals: [PlanGoal], done: [UUID: Double] = [:]) -> [PlanPart] {
         let sorted = goals.filter { ($0.left ?? 1) > 0.5 }.sorted(by: PlanGoal.order)
         var left = amount
@@ -114,30 +119,47 @@ enum SavingsPlanner {
         }
         let smart = sorted.filter { $0.fixed == nil }
 
-        func fill(_ group: [PlanGoal]) {
-            var open = group
-            while left > 0.5 && !open.isEmpty {
-                let part = left / Double(open.count)
-                let full = open.filter { ($0.left ?? .infinity) <= part }
+        /// Раздаёт сумму поровну, возвращает остаток
+        func fill(_ group: [PlanGoal], _ sum: Double) -> Double {
+            var open = group, rest = sum
+            while rest > 0.5 && !open.isEmpty {
+                let part = rest / Double(open.count)
+                let full = open.filter { ($0.left ?? .infinity) - (got[$0.id] ?? 0) <= part }
                 if full.isEmpty {
                     // Ровные суммы, остаток от округления — первой цели
                     let even = open.count == 1 ? part : (part / 100).rounded(.down) * 100
-                    for g in open.dropFirst() { got[g.id] = even }
-                    let first = min(left - even * Double(open.count - 1), open[0].left ?? .infinity)
-                    got[open[0].id] = first
-                    left = 0
-                } else {
-                    for g in full {
-                        got[g.id] = g.left ?? 0
-                        left -= g.left ?? 0
-                    }
-                    open.removeAll { g in full.contains { $0.id == g.id } }
+                    for g in open.dropFirst() { got[g.id, default: 0] += even }
+                    let first = min(rest - even * Double(open.count - 1),
+                                    (open[0].left ?? .infinity) - (got[open[0].id] ?? 0))
+                    got[open[0].id, default: 0] += first
+                    return max(0, rest - even * Double(open.count - 1) - first)
                 }
+                for g in full {
+                    let need = (g.left ?? 0) - (got[g.id] ?? 0)
+                    got[g.id, default: 0] += need
+                    rest -= need
+                }
+                open.removeAll { g in full.contains { $0.id == g.id } }
             }
+            return max(0, rest)
         }
 
-        for p in GoalPriority.allCases { fill(smart.filter { $0.left != nil && $0.priority == p }) }
-        for p in GoalPriority.allCases { fill(smart.filter { $0.left == nil && $0.priority == p }) }
+        left = max(0, left)
+        for p in GoalPriority.allCases {
+            let buys = smart.filter { $0.priority == p && $0.left != nil }
+            let jars = smart.filter { $0.priority == p && $0.left == nil }
+            let lower = smart.contains { $0.priority.rawValue > p.rawValue }
+            if !jars.isEmpty {
+                let share = !buys.isEmpty ? 0.5 : lower ? jarShare : 1
+                let pool = share == 1 ? left : (left * share / 100).rounded(.down) * 100
+                left -= pool - fill(jars, pool)
+            }
+            left = fill(buys, left)
+        }
+        // Покупкам больше не нужно — остаток старшей копилке
+        if left > 0.5, let top = smart.first(where: { $0.left == nil }) {
+            _ = fill(smart.filter { $0.left == nil && $0.priority == top.priority }, left)
+        }
         return sorted.compactMap { g in
             guard let sum = got[g.id], sum > 0.5 else { return nil }
             return PlanPart(goalID: g.id, amount: sum)
