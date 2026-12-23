@@ -38,6 +38,7 @@ struct BackupFile: Codable {
     }
     struct GoalEntryDTO: Codable {
         var id: UUID, goalID: UUID, amount: Double, date: Date, isInitial: Bool, slotKey: String
+        var isExtra: Bool?
     }
     struct SettingsDTO: Codable {
         var theme: String?
@@ -98,7 +99,7 @@ enum Backup {
         }
         f.goalEntries = all(ctx, GoalEntry.self).map {
             .init(id: $0.id, goalID: $0.goalID, amount: $0.amount, date: $0.date,
-                  isInitial: $0.isInitial, slotKey: $0.slotKey)
+                  isInitial: $0.isInitial, slotKey: $0.slotKey, isExtra: $0.isExtra)
         }
         let d = UserDefaults.standard
         f.settings = .init(theme: d.string(forKey: AppTheme.storageKey),
@@ -199,7 +200,8 @@ enum Backup {
             ctx.insert(g)
         }
         for x in f.goalEntries ?? [] {
-            let e = GoalEntry(goalID: x.goalID, amount: x.amount, date: x.date, isInitial: x.isInitial, slotKey: x.slotKey)
+            let e = GoalEntry(goalID: x.goalID, amount: x.amount, date: x.date, isInitial: x.isInitial, slotKey: x.slotKey,
+                              isExtra: x.isExtra ?? false)
             e.id = x.id
             ctx.insert(e)
         }

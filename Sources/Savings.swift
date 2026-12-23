@@ -43,13 +43,17 @@ final class GoalEntry {
     var isInitial: Bool = false
     /// Поступление дохода, с которого отложено; пусто — отложено просто так
     var slotKey: String = ""
+    /// Подарок, премия, возврат: не уменьшает сумму, которую ждём с дохода
+    var isExtra: Bool = false
 
-    init(goalID: UUID, amount: Double, date: Date = .now, isInitial: Bool = false, slotKey: String = "") {
+    init(goalID: UUID, amount: Double, date: Date = .now, isInitial: Bool = false, slotKey: String = "",
+         isExtra: Bool = false) {
         self.goalID = goalID
         self.amount = amount
         self.date = date
         self.isInitial = isInitial
         self.slotKey = slotKey
+        self.isExtra = isExtra
     }
 }
 
@@ -199,7 +203,7 @@ struct SavingsBook {
         var nowHint: SavingsHint?
         if let c = current {
             let slot = plan[0]
-            let since = entries.filter { !$0.isInitial && $0.amount > 0 && $0.date >= slot.date }
+            let since = entries.filter { !$0.isInitial && !$0.isExtra && $0.amount > 0 && $0.date >= slot.date }
             let settled = since.contains { $0.slotKey == slot.key }
             let fresh = days(slot.date, today) <= 10
             if fresh && !settled {

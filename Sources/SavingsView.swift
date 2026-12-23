@@ -450,7 +450,7 @@ struct GoalDetailView: View {
                 if i > 0 { thinLine }
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(e.isInitial ? "Уже было" : e.amount < 0 ? "Снял" : "Отложил").font(.body.weight(.medium))
+                        Text(e.isInitial ? "Уже было" : e.amount < 0 ? "Снял" : e.isExtra ? "Сверх плана" : "Отложил").font(.body.weight(.medium))
                         Text(e.date.dayMonth).font(.footnote).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)
@@ -488,6 +488,7 @@ private struct DepositEditor: View {
     @State private var amount: String
     private let goalID: UUID?
     @State private var date: Date
+    @State private var isExtra: Bool
     @State private var confirmDelete = false
 
     init(draft: DepositDraft) {
@@ -495,7 +496,11 @@ private struct DepositEditor: View {
         _amount = State(initialValue: (draft.entry.map { abs($0.amount) } ?? draft.amount).map(amountText) ?? "")
         goalID = draft.goal?.id
         _date = State(initialValue: draft.entry?.date ?? .now)
+        _isExtra = State(initialValue: draft.entry?.isExtra ?? false)
     }
+
+    /// Сумма по плану, которую подставили в новую запись
+    private var suggested: String { draft.entry == nil ? draft.amount.map(amountText) ?? "" : "" }
 
     private var goal: Goal? { goals.first { $0.id == goalID } }
 
@@ -530,6 +535,20 @@ private struct DepositEditor: View {
                     }
                 }
                 .glassRows()
+
+                if !draft.withdraw && draft.entry?.isInitial != true {
+                    Section {
+                        Toggle("Сверх плана", isOn: $isExtra)
+                            .onChange(of: isExtra) { _, extra in
+                                // Сумма по плану к подарку не относится
+                                if extra && amount == suggested { amount = "" }
+                                else if !extra && amount.isEmpty { amount = suggested }
+                            }
+                    } footer: {
+                        Text("Подарок, премия или возврат. Сумма, которую нужно отложить с дохода, не уменьшится")
+                    }
+                    .glassRows()
+                }
 
                 if let entry = draft.entry {
                     Section {
@@ -571,8 +590,9 @@ private struct DepositEditor: View {
             if let e = draft.entry {
                 e.amount = signed
                 e.date = date
+                e.isExtra = isExtra
             } else {
-                ctx.insert(GoalEntry(goalID: goalID, amount: signed, date: date))
+                ctx.insert(GoalEntry(goalID: goalID, amount: signed, date: date, isExtra: isExtra))
             }
             GoalActions.finish(ctx)
         }
