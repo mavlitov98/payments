@@ -319,11 +319,8 @@ struct GoalDetailView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if let img = GoalPhoto.image(goal) {
-                    WidePhoto(image: img, radius: 26)
-                }
+                cover
                 progress(book)
-                if let url = goal.url { shop(url) }
                 if goal.closedAt == nil { GoalPlan(goal: goal, book: book) }
                 if !list.isEmpty { history(list) }
             }
@@ -417,6 +414,20 @@ struct GoalDetailView: View {
         .card(28)
     }
 
+    /// Фото и ссылка на магазин одним блоком; нет одного из них — остаётся другое
+    @ViewBuilder
+    private var cover: some View {
+        let img = GoalPhoto.image(goal)
+        if img != nil || goal.url != nil {
+            VStack(spacing: 0) {
+                if let img { WidePhoto(image: img, radius: 0) }
+                if let url = goal.url { shop(url) }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .card(26)
+        }
+    }
+
     private func shop(_ url: URL) -> some View {
         Link(destination: url) {
             HStack(spacing: 12) {
@@ -434,7 +445,6 @@ struct GoalDetailView: View {
             .padding(.horizontal, 18)
             .frame(height: 56)
             .contentShape(Rectangle())
-            .card(22)
         }
         .buttonStyle(.plain)
     }
@@ -561,7 +571,6 @@ private struct DepositEditor: View {
             }
         }
         .tint(AppTheme.current.accent)
-        .presentationDetents([.medium, .large])
     }
 
     private func save() {
