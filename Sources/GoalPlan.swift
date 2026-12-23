@@ -40,15 +40,16 @@ struct GoalPlan: View {
                 if !book.isReady(goal) {
                     ThemeSegmented(selection: mode,
                                    options: [(value: false, title: "Умный расчёт"), (value: true, title: "Своя сумма")])
-                    if goal.isFixed {
-                        fixedBlock.transition(.opacity)
-                    } else {
-                        smartBlock.transition(.opacity)
+                    // Оба режима лежат друг на друге: высота одна, и при переключении ничего не прыгает
+                    VStack(alignment: .leading, spacing: 10) {
+                        ZStack(alignment: .leading) {
+                            smartBlock.modeShown(!goal.isFixed)
+                            fixedBlock.modeShown(goal.isFixed)
+                        }
+                        note
                     }
-                    if !steps.isEmpty {
-                        PlanChart(steps: steps, saved: book.saved(goal), target: goal.isJar ? nil : goal.target,
-                                  deadline: goal.deadline)
-                    }
+                    PlanChart(steps: steps, saved: book.saved(goal), target: goal.isJar ? nil : goal.target,
+                              deadline: goal.deadline)
                     if !goal.isJar { outcome }
                     Rectangle().fill(.white.opacity(0.1)).frame(height: 0.5)
                 }
@@ -73,62 +74,74 @@ struct GoalPlan: View {
         .sheet(item: $why) { WhySheet(slot: $0.slot, budget: $0.budget, book: book) }
     }
 
-    // MARK: Умный расчёт
+    // MARK: Сколько откладывать
 
     @ViewBuilder
     private var smartBlock: some View {
-        if let first = steps.first {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(first.slot.name), \(first.slot.date.dayMonth)")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Text("Отложить \(first.amount.rubWhole)")
-                    .font(.title2.weight(.bold))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+        if let first = steps.first, !goal.isFixed {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(first.slot.name), \(first.slot.date.dayMonth)")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("Отложить \(first.amount.rubWhole)")
+                        .font(.title2.weight(.bold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
                 if let budget = book.budgets[first.slot.key] {
                     Button { why = WhySlot(slot: first.slot, budget: budget) } label: {
-                        Text("Откуда эта сумма?")
-                            .font(.subheadline.weight(.semibold))
+                        Image(systemName: "questionmark")
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(accentBlue)
-                            .frame(minHeight: 36)
-                            .contentShape(Rectangle())
+                            .frame(width: 48, height: 48)
+                            .background(Circle().fill(.white.opacity(0.11)))
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Откуда эта сумма")
                 }
             }
         } else {
-            Text(book.hasIncomes ? "Свободных денег на эту цель пока не остаётся. Можно выбрать свою сумму."
-                                 : "Добавь доходы в настройках, и я посчитаю план.")
+            Text(book.hasIncomes ? "Свободных денег на эту цель пока не остаётся"
+                                 : "Добавь доходы в настройках, и я посчитаю план")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(2)
         }
     }
 
-    // MARK: Своя сумма
-
     private var fixedBlock: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                stepButton("minus", "Меньше на 1000 рублей") { max(1_000, ($0 / 1_000).rounded(.up) * 1_000 - 1_000) }
-                SmallAmountField(title: "С каждого дохода", text: $amount, unit: "₽")
-                stepButton("plus", "Больше на 1000 рублей") { ($0 / 1_000).rounded(.down) * 1_000 + 1_000 }
-            }
-            if let per = book.perIncome(goal), let deadline = goal.deadline, abs(per - goal.fixedAmount) > 0.5 {
-                CapsuleButton(title: "Успеть к \(deadline.dayMonth): по \(per.rubWhole)", prominent: false) { set(per) }
-            }
-            if let short = book.shortage(goal) {
-                Text("\(short.slot.name), \(short.slot.date.dayMonth): "
-                     + (short.rest >= 100 ? "свободно около \(short.rest.rubWhole). " : "свободных денег не останется. ")
-                     + "Придётся тратить меньше обычного на \(short.lack.rubWhole)")
-                    .font(.footnote)
-                    .foregroundStyle(moneyOut)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        HStack(spacing: 10) {
+            stepButton("minus", "Меньше на 1000 рублей") { max(1_000, ($0 / 1_000).rounded(.up) * 1_000 - 1_000) }
+            SmallAmountField(title: "С каждого дохода", text: $amount, unit: "₽")
+            stepButton("plus", "Больше на 1000 рублей") { ($0 / 1_000).rounded(.down) * 1_000 + 1_000 }
         }
+    }
+
+    /// Хватает ли денег. Строка есть всегда, меняется только текст
+    private var note: some View {
+        let short = book.shortage(goal)
+        let budget = steps.first.flatMap { book.budgets[$0.slot.key] }
+        let text: String
+        if let short {
+            text = "\(short.slot.date.dayMonth) не хватит \(short.lack.rubWhole) свободных денег"
+        } else if let budget {
+            text = goal.isFixed ? "Свободных денег на это хватает"
+                                : "Свободно \(budget.rest.rubWhole) после платежей и трат"
+        } else {
+            text = " "
+        }
+        return Text(text)
+            .font(.footnote)
+            .foregroundStyle(short == nil ? Color.secondary : moneyOut)
+            .monospacedDigit()
+            .contentTransition(.opacity)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
     }
 
     private func set(_ value: Double) {
@@ -152,23 +165,69 @@ struct GoalPlan: View {
 
     // MARK: Итог
 
+    /// Две строки и место под кнопку есть всегда: успеваешь или нет, высота одна
     private var outcome: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if let finish = forecast?.finish {
-                Text("Накопишь \(finish.planDate)")
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(finishText)
                     .font(.headline)
                     .contentTransition(.numericText())
-                if let deadline = goal.deadline {
-                    let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: finish),
-                                                               to: Calendar.current.startOfDay(for: deadline)).day ?? 0
-                    Text(days == 0 ? "Ровно к сроку" : "На \(Self.span(abs(days))) \(days > 0 ? "раньше" : "позже") срока")
+                if goal.deadline != nil {
+                    Text(termText)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(days >= 0 ? Color.green : moneyOut)
+                        .foregroundStyle(isLate ? moneyOut : Color.green)
+                        .contentTransition(.numericText())
                 }
-            } else if !steps.isEmpty {
-                Text("Так копить больше 10 лет").font(.headline).foregroundStyle(moneyOut)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            Spacer(minLength: 0)
+            if let late = book.lateness(goal) {
+                if late.raiseHelps {
+                    catchUp("Выше приоритет") { GoalActions.raisePriority(goal, in: ctx) }
+                } else if let per = late.perIncome {
+                    catchUp("Успеть: \(per.rubWhole)") {
+                        GoalActions.setFixed(goal, true, start: per, in: ctx)
+                        set(per)
+                    }
+                    .accessibilityHint("Откладывать столько с каждого дохода, чтобы успеть к сроку")
+                }
             }
         }
+        .frame(minHeight: 48)
+    }
+
+    private var isLate: Bool { book.lateness(goal) != nil }
+
+    private var finishText: String {
+        if let finish = forecast?.finish { return "Накопишь \(finish.planDate)" }
+        return steps.isEmpty ? "Пока не накопить" : "Копить больше 10 лет"
+    }
+
+    private var termText: String {
+        guard let deadline = goal.deadline, book.hasIncomes else { return " " }
+        guard let finish = forecast?.finish else { return "К \(deadline.planDate) не успеваешь" }
+        let cal = Calendar.current
+        let days = cal.dateComponents([.day], from: cal.startOfDay(for: finish), to: cal.startOfDay(for: deadline)).day ?? 0
+        if days == 0 { return "Ровно к сроку" }
+        return "На \(Self.span(abs(days))) \(days > 0 ? "раньше" : "позже") срока"
+    }
+
+    private func catchUp(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button { withAnimation(.snappy) { action() } } label: {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .foregroundStyle(accentBlue)
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(Capsule().fill(.white.opacity(0.11)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .transition(.opacity)
     }
 
     private static func span(_ days: Int) -> String {
@@ -188,6 +247,16 @@ struct GoalPlan: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(0.8)
+    }
+}
+
+private extension View {
+    /// Скрытый режим остаётся в разметке и держит высоту, но не нажимается и не читается
+    func modeShown(_ shown: Bool) -> some View {
+        opacity(shown ? 1 : 0)
+            .allowsHitTesting(shown)
+            .disabled(!shown)
+            .accessibilityHidden(!shown)
     }
 }
 
@@ -229,67 +298,68 @@ private struct PlanChart: View {
         let points = Self.points(shown, saved: saved, today: today, span: span)
         let top = max(target ?? points.last?.total ?? 1, 1)
         let index = min(picked, max(points.count - 1, 0))
+        let current = points.isEmpty ? nil : points[index]
+        // Когда взносов много, точки сливаются: оставляем только выбранную
+        let dots = points.count > 14 ? [points[index]] : points
 
-        if !points.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                caption(points[index])
-                GeometryReader { geo in
-                    let w: CGFloat = max(geo.size.width - 12, 1)
-                    ZStack(alignment: .topLeading) {
-                        StairShape(levels: Self.levels(points, saved: saved, top: top), filled: true)
-                            .fill(accentBlue.opacity(0.2))
-                            .frame(width: w)
-                        if target != nil {
-                            HLine().stroke(.white.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
-                                .frame(height: 1)
-                        }
-                        if showDeadline {
-                            VLine().stroke(moneyOut, style: StrokeStyle(lineWidth: 2, dash: [5, 5]))
-                                .frame(width: 2, height: height)
-                                .offset(x: w * CGFloat(toDeadline / span) - 1)
-                        }
-                        StairShape(levels: Self.levels(points, saved: saved, top: top), filled: false)
-                            .stroke(accentBlue, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-                            .frame(width: w)
-                        // Когда взносов много, точки сливаются: оставляем только выбранную
-                        ForEach(points.count > 14 ? [points[index]] : points) { p in
-                            Circle()
-                                .fill(p.id == index ? Color.white : Color.black.opacity(0.7))
-                                .overlay(Circle().strokeBorder(accentBlue, lineWidth: 2.5))
-                                .frame(width: 13, height: 13)
-                                .scaleEffect(p.id == index ? 1.2 : 1)
-                                .offset(x: w * CGFloat(p.x) - 6.5, y: height * CGFloat(1 - p.total / top) - 6.5)
-                                .transition(.scale.combined(with: .opacity))
-                        }
+        VStack(alignment: .leading, spacing: 8) {
+            caption(current).padding(.bottom, 8)
+            GeometryReader { geo in
+                let w: CGFloat = max(geo.size.width, 1)
+                ZStack(alignment: .topLeading) {
+                    StairShape(levels: Self.levels(points, saved: saved, top: top), filled: true)
+                        .fill(accentBlue.opacity(0.2))
+                        .frame(width: w)
+                    if target != nil {
+                        HLine().stroke(.white.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
+                            .frame(width: w, height: 1)
                     }
-                    .frame(width: geo.size.width, height: height, alignment: .topLeading)
-                    .contentShape(Rectangle())
-                    .gesture(SpatialTapGesture().onEnded { tap in
-                        let x = Double(tap.location.x / w)
-                        guard let near = points.min(by: { abs($0.x - x) < abs($1.x - x) }) else { return }
-                        withAnimation(.snappy(duration: 0.25)) { picked = near.id }
-                    })
+                    if showDeadline {
+                        VLine().stroke(moneyOut, style: StrokeStyle(lineWidth: 2, dash: [5, 5]))
+                            .frame(width: 2, height: height)
+                            .offset(x: w * CGFloat(toDeadline / span) - 1)
+                    }
+                    StairShape(levels: Self.levels(points, saved: saved, top: top), filled: false)
+                        .stroke(accentBlue, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                        .frame(width: w)
+                    ForEach(dots) { p in
+                        Circle()
+                            .fill(p.id == index ? Color.white : Color(hex: 0x0C0D10))
+                            .overlay(Circle().strokeBorder(accentBlue, lineWidth: 2.5))
+                            .frame(width: 13, height: 13)
+                            .scaleEffect(p.id == index ? 1.2 : 1)
+                            .offset(x: w * CGFloat(p.x) - 6.5, y: height * CGFloat(1 - p.total / top) - 6.5)
+                            .transition(.scale.combined(with: .opacity))
+                    }
                 }
-                .frame(height: height)
-                HStack {
-                    Text("сегодня")
-                    Spacer()
-                    Text(showDeadline && toDeadline >= toLast ? "срок \(deadline?.dayMonth ?? "")" : last.planDate)
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .frame(width: geo.size.width, height: height, alignment: .topLeading)
+                .contentShape(Rectangle())
+                .gesture(SpatialTapGesture().onEnded { tap in
+                    let x = Double(tap.location.x / w)
+                    guard let near = points.min(by: { abs($0.x - x) < abs($1.x - x) }) else { return }
+                    withAnimation(.snappy(duration: 0.25)) { picked = near.id }
+                })
             }
-            .animation(.snappy, value: points.map(\.total))
-            .sensoryFeedback(.selection, trigger: picked)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("График накопления")
-            .accessibilityValue(text(points[index]))
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: picked = min(index + 1, points.count - 1)
-                case .decrement: picked = max(index - 1, 0)
-                @unknown default: break
-                }
+            .frame(height: height)
+            .padding(.horizontal, 7)
+            HStack {
+                Text("сегодня")
+                Spacer()
+                Text(showDeadline && toDeadline >= toLast ? "срок \(deadline?.dayMonth ?? "")" : last.planDate)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .animation(.snappy, value: points.map(\.total))
+        .sensoryFeedback(.selection, trigger: picked)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("График накопления")
+        .accessibilityValue(current.map(text) ?? "Пока нет взносов")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: picked = min(index + 1, max(points.count - 1, 0))
+            case .decrement: picked = max(index - 1, 0)
+            @unknown default: break
             }
         }
     }
@@ -298,21 +368,33 @@ private struct PlanChart: View {
         "\(p.step.slot.date.planDate): +\(p.step.amount.rubWhole), станет \(p.total.rubWhole)"
     }
 
-    private func caption(_ p: Point) -> some View {
-        Text(text(p))
-            .font(.footnote.weight(.medium))
-            .foregroundStyle(.secondary)
-            .monospacedDigit()
-            .contentTransition(.numericText())
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
+    private func caption(_ p: Point?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if let p {
+                Text(p.step.slot.date.planDate).foregroundStyle(.secondary)
+                Text("+\(p.step.amount.rubWhole)").fontWeight(.semibold).foregroundStyle(accentBlue)
+                Spacer(minLength: 8)
+                Text("всего").foregroundStyle(.secondary)
+                Text(p.total.rubWhole).fontWeight(.semibold)
+            } else {
+                Text(" ")
+            }
+        }
+        .font(.subheadline)
+        .monospacedDigit()
+        .contentTransition(.numericText())
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
     }
 
     private static func points(_ steps: [PlanShare], saved: Double, today: Date, span: TimeInterval) -> [Point] {
         var total = saved
         return steps.enumerated().map { i, s in
             total += s.amount
-            return Point(id: i, x: min(max(s.slot.date.timeIntervalSince(today) / span, 0), 1), total: total, step: s)
+            // Ставим точку на тот же шаг, где у лесенки подъём, иначе она съезжает с линии
+            let cells = Double(StairLevels.count)
+            let x = min(max(s.slot.date.timeIntervalSince(today) / span, 0), 1)
+            return Point(id: i, x: (x * cells - 1e-6).rounded(.up) / cells, total: total, step: s)
         }
     }
 

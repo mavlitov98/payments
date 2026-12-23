@@ -384,7 +384,6 @@ struct GoalDetailView: View {
                 }
                 progress(book)
                 if let url = goal.url { shop(url) }
-                if let late = book.lateness(goal) { warning(late) }
                 if goal.closedAt == nil { GoalPlan(goal: goal, book: book) }
                 if !list.isEmpty { history(list) }
             }
@@ -505,28 +504,6 @@ struct GoalDetailView: View {
             .card(22)
         }
         .buttonStyle(.plain)
-    }
-
-    private func warning(_ late: (perIncome: Double?, raiseHelps: Bool)) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("К \(goal.deadline?.dayMonth ?? "") не успеваешь", systemImage: "clock")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(moneyOut)
-            if let per = late.perIncome {
-                Text("Чтобы успеть, нужно откладывать по \(per.rubWhole) с каждого дохода")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            if late.raiseHelps {
-                CapsuleButton(title: "Поднять приоритет и успеть", prominent: false) {
-                    withAnimation(.snappy) { GoalActions.raisePriority(goal, in: ctx) }
-                }
-            }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(24)
-        .transition(.scale(scale: 0.96).combined(with: .opacity))
     }
 
     private var thinLine: some View {
