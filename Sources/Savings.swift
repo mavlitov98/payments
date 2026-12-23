@@ -69,8 +69,6 @@ struct SavingsHint {
     let slot: PlanSlot
     let amount: Double
     let parts: [PlanPart]
-    /// Сумма по плану, если сейчас предлагаем другую
-    var usual: Double?
     /// Плюс — потратил меньше обычного, минус — больше
     var difference: Double = 0
     var budget: Budget?
@@ -228,7 +226,6 @@ struct SavingsBook {
                 if !open.contains(where: { $0.fixed == nil }) { diff = 0 }
                 if sum > 0 {
                     nowHint = SavingsHint(kind: .now, slot: slot, amount: sum, parts: parts,
-                                          usual: changed && already == 0 && abs(sum - rest) < 0.5 ? slot.amount : nil,
                                           difference: changed ? diff : 0, budget: budget(0))
                 } else if amount == 0 && already == 0 && !open.isEmpty {
                     nowHint = SavingsHint(kind: .skip, slot: slot, amount: 0, parts: [],
@@ -291,9 +288,10 @@ struct SavingsBook {
 
     func title(_ id: UUID) -> String { goals.first { $0.id == id }?.title ?? "" }
 
-    /// «на «Телевизор»» или «на 2 цели»
-    func purpose(_ parts: [PlanPart]) -> String {
-        parts.count == 1 ? "на «\(title(parts[0].goalID))»" : "на \(parts.count) \(ruGoals(parts.count))"
+    /// Сколько отложить на цель с уже пришедшего дохода
+    func due(_ g: Goal) -> Double? {
+        guard let hint, hint.kind == .now else { return nil }
+        return hint.parts.first { $0.goalID == g.id }?.amount
     }
 
     // MARK: Прогноз
@@ -375,13 +373,6 @@ struct SavingsBook {
     }
 }
 
-func ruGoals(_ n: Int) -> String {
-    let n10 = n % 10, n100 = n % 100
-    if n10 == 1 && n100 != 11 { return "цель" }
-    if (2...4).contains(n10) && !(12...14).contains(n100) { return "цели" }
-    return "целей"
-}
-
 extension Date {
     /// «в апреле», «в апреле 2028»
     var inMonth: String {
@@ -393,12 +384,6 @@ extension Date {
 }
 
 enum GoalActions {
-    /// Отложить по подсказке: по записи на каждую цель
-    static func apply(_ hint: SavingsHint, in ctx: ModelContext) {
-        for p in hint.parts { ctx.insert(GoalEntry(goalID: p.goalID, amount: p.amount, slotKey: hint.slot.key)) }
-        finish(ctx)
-    }
-
     static func setClosed(_ g: Goal, _ closed: Bool, in ctx: ModelContext) {
         g.closedAt = closed ? .now : nil
         finish(ctx)

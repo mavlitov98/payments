@@ -8,7 +8,6 @@ private struct DepositDraft: Identifiable {
     var goal: Goal?
     var withdraw = false
     var amount: Double?
-    var slotKey = ""
     var entry: GoalEntry?
 }
 
@@ -48,14 +47,6 @@ struct SavingsContent: View {
             } else {
                 if !book.hasIncomes {
                     IncomePromptCard(text: "Посчитаю, сколько откладывать и когда накопится") { showIncomes = true }
-                } else if let hint = book.hint {
-                    HintCard(hint: hint, book: book,
-                             onApply: { withAnimation(.snappy) { GoalActions.apply(hint, in: ctx) } },
-                             onOther: {
-                                 draft = DepositDraft(goal: goals.first { $0.id == hint.parts.first?.goalID },
-                                                      amount: hint.amount, slotKey: hint.slot.key)
-                             })
-                    .transition(.scale(scale: 0.96).combined(with: .opacity))
                 }
 
                 ForEach(active) { g in
@@ -108,7 +99,7 @@ struct SavingsContent: View {
     @ViewBuilder
     private func menu(_ g: Goal, _ book: SavingsBook) -> some View {
         if !book.isReady(g) {
-            Button { draft = DepositDraft(goal: g) } label: { Label("Отложить", systemImage: "plus") }
+            Button { draft = DepositDraft(goal: g, amount: book.due(g)) } label: { Label("Отложить", systemImage: "plus") }
         }
         if let url = g.url {
             Link(destination: url) { Label("Открыть в магазине", systemImage: "link") }
@@ -119,84 +110,6 @@ struct SavingsContent: View {
 }
 
 /// Главная подсказка раздела: сколько отложить с дохода и на что
-private struct HintCard: View {
-    let hint: SavingsHint
-    let book: SavingsBook
-    let onApply: () -> Void
-    let onOther: () -> Void
-
-    private var title: String {
-        switch hint.kind {
-        case .skip: return "В этот раз не откладывай"
-        case .upcoming where hint.amount <= 0: return "С этого дохода лучше не откладывать"
-        case .upcoming: return "Отложить \(hint.amount.rubWhole) \(book.purpose(hint.parts))"
-        case .now:
-            if let usual = hint.usual { return "Отложи \(hint.amount.rubWhole) вместо \(usual.rubWhole)" }
-            return "Отложи \(hint.amount.rubWhole) \(book.purpose(hint.parts))"
-        }
-    }
-
-    private var reason: String {
-        if hint.difference > 0 { return "Потратил на \(hint.difference.rubWhole) меньше обычного" }
-        if hint.difference < 0 { return "Потратил на \((-hint.difference).rubWhole) больше обычного" }
-        if let b = hint.budget, b.free > 0 {
-            return "После платежей останется \(b.free.rubWhole), до \(b.until.dayMonth) на жизнь уйдёт около \(b.spending.rubWhole)"
-                + (b.reserve >= 100 ? ". Ещё \(b.reserve.rubWhole) придержи: со следующего дохода не хватит" : "")
-        }
-        if hint.kind == .skip || hint.amount <= 0 { return "После платежей останется только на жизнь" }
-        return "Платежи и обычные траты уже вычтены"
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("\(hint.slot.name), \(hint.slot.date.dayMonth)")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Text(title)
-                .font(.title3.weight(.bold))
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .fixedSize(horizontal: false, vertical: true)
-            Text(reason)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            // Несколько целей: видно, сколько достанется каждой
-            if hint.parts.count > 1 || (hint.usual != nil && !hint.parts.isEmpty) {
-                VStack(spacing: 6) {
-                    ForEach(hint.parts, id: \.goalID) { p in
-                        HStack {
-                            Text(book.title(p.goalID)).lineLimit(1)
-                            Spacer(minLength: 8)
-                            Text(p.amount.rubWhole).fontWeight(.semibold).monospacedDigit()
-                        }
-                        .font(.subheadline)
-                    }
-                }
-                .padding(.top, 6)
-            }
-
-            if book.isRough {
-                Text("Расчёт приблизительный: трат записано меньше чем за два месяца")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
-            if hint.kind == .now {
-                HStack(spacing: 10) {
-                    CapsuleButton(title: "Отложил", prominent: true, action: onApply)
-                    CapsuleButton(title: "Другая сумма", prominent: false, action: onOther)
-                }
-                .padding(.top, 10)
-            }
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(28)
-    }
-}
-
 /// Кнопка во всю ширину, как на пустых экранах
 struct CapsuleButton: View {
     let title: String
@@ -469,7 +382,9 @@ struct GoalDetailView: View {
                             withAnimation(.snappy) { GoalActions.setClosed(goal, true, in: ctx) }
                         }
                     } else {
-                        CapsuleButton(title: "Отложить", prominent: true) { draft = DepositDraft(goal: goal) }
+                        CapsuleButton(title: "Отложить", prominent: true) {
+                            draft = DepositDraft(goal: goal, amount: book.due(goal))
+                        }
                     }
                     if book.saved(goal) > 0 {
                         CapsuleButton(title: "Снять", prominent: false) {
@@ -552,14 +467,14 @@ private struct DepositEditor: View {
 
     let draft: DepositDraft
     @State private var amount: String
-    @State private var goalID: UUID?
+    private let goalID: UUID?
     @State private var date: Date
     @State private var confirmDelete = false
 
     init(draft: DepositDraft) {
         self.draft = draft
         _amount = State(initialValue: (draft.entry.map { abs($0.amount) } ?? draft.amount).map(amountText) ?? "")
-        _goalID = State(initialValue: draft.goal?.id)
+        goalID = draft.goal?.id
         _date = State(initialValue: draft.entry?.date ?? .now)
     }
 
@@ -574,20 +489,13 @@ private struct DepositEditor: View {
     private var canSave: Bool { goal != nil && parseAmount(amount) != nil && after > -0.5 }
 
     var body: some View {
-        let open = goals.filter { $0.closedAt == nil || $0.id == goalID }.sorted { $0.createdAt < $1.createdAt }
         NavigationStack {
             Form {
                 Section {
-                    if draft.slotKey.isEmpty {
-                        if let goal {
-                            HStack(spacing: 12) {
-                                GoalPhoto(goal: goal, size: 34)
-                                Text(goal.title).font(.body.weight(.medium)).lineLimit(1)
-                            }
-                        }
-                    } else {
-                        Picker("На что", selection: $goalID) {
-                            ForEach(open) { Text($0.title).tag(UUID?.some($0.id)) }
+                    if let goal {
+                        HStack(spacing: 12) {
+                            GoalPhoto(goal: goal, size: 34)
+                            Text(goal.title).font(.body.weight(.medium)).lineLimit(1)
                         }
                     }
                     DatePicker("Дата", selection: $date, in: ...Date.now, displayedComponents: .date)
@@ -646,7 +554,7 @@ private struct DepositEditor: View {
                 e.amount = signed
                 e.date = date
             } else {
-                ctx.insert(GoalEntry(goalID: goalID, amount: signed, date: date, slotKey: draft.slotKey))
+                ctx.insert(GoalEntry(goalID: goalID, amount: signed, date: date))
             }
             GoalActions.finish(ctx)
         }
