@@ -69,6 +69,18 @@ struct SavingsHint {
     var usual: Double?
     /// Плюс — потратил меньше обычного, минус — больше
     var difference: Double = 0
+    var budget: Budget?
+
+    /// Откуда взялась сумма
+    struct Budget {
+        /// Остаток дохода после платежей
+        let free: Double
+        /// Обычные траты до следующего дохода
+        let spending: Double
+        /// Придержать: на следующем доходе не хватит
+        let reserve: Double
+        let until: Date
+    }
 }
 
 /// Всё о накоплениях: сколько отложено, сколько можно отложить и когда накопится
@@ -108,16 +120,15 @@ struct SavingsBook {
         for e in entries { sums[e.goalID, default: 0] += e.amount }
         self.sums = sums
 
-        // Обычные траты в день за последние 90 дней
+        // Обычные траты считаем за последние 90 дней
         let past = expenses.filter { $0.date < today }
         let firstDay = past.map(\.date).min().map { cal.startOfDay(for: $0) }
         let from = max(firstDay ?? today, cal.date(byAdding: .day, value: -90, to: today) ?? today)
         let tracked = days(from, today)
-        let daily = tracked > 0 ? past.filter { $0.date >= from }.reduce(0) { $0 + $1.amount } / Double(tracked) : 0
+        let daily = SavingsPlanner.dailySpend(past.filter { $0.date >= from }.map { ($0.categoryRaw, $0.amount) }, days: tracked)
         isRough = tracked < 60
-        // Пока трат записано меньше двух недель, предлагаем вдвое осторожнее
-        let known = tracked >= 14
-        let useShare = known ? share : share / 2
+        // Первую неделю о тратах почти ничего не известно, предлагаем вдвое осторожнее
+        let useShare = tracked >= 7 ? share : share / 2
 
         let active = incomes.filter { $0.amount > 0 }.count
         hasIncomes = active > 0
@@ -142,6 +153,12 @@ struct SavingsBook {
         let spend = range.map { k in k + 1 < all.count ? daily * Double(days(dayOf[k], dayOf[k + 1])) : 0 }
         let free = range.enumerated().map { i, k in alloc.free(k) - spend[i] }
         let caps = SavingsPlanner.capacity(free: free, share: useShare)
+        let reserves = SavingsPlanner.reserves(free: free)
+        func budget(_ i: Int) -> SavingsHint.Budget? {
+            let k = range[i]
+            guard k + 1 < all.count else { return nil }
+            return .init(free: alloc.free(k), spending: spend[i], reserve: reserves[i], until: dayOf[k + 1])
+        }
         var plan = range.enumerated().map { i, k in
             PlanSlot(key: Self.key(all[k]), incomeID: all[k].income.id, name: all[k].income.name,
                      date: dayOf[k], amount: caps[i])
@@ -171,7 +188,7 @@ struct SavingsBook {
                 var amount = slot.amount
                 var diff = 0.0
                 // Насколько траты между прошлым доходом и этим отличались от обычных
-                if known, c > 0, let firstDay, firstDay <= dayOf[c - 1] {
+                if tracked >= 30, c > 0, let firstDay, firstDay <= dayOf[c - 1] {
                     let usual = daily * Double(days(dayOf[c - 1], dayOf[c]))
                     let actual = expenses.filter { $0.date >= dayOf[c - 1] && $0.date < dayOf[c] }
                         .reduce(0) { $0 + $1.amount }
@@ -188,10 +205,10 @@ struct SavingsBook {
                 if sum > 0 {
                     nowHint = SavingsHint(kind: .now, slot: slot, amount: sum, parts: parts,
                                           usual: changed && already == 0 && abs(sum - rest) < 0.5 ? slot.amount : nil,
-                                          difference: changed ? diff : 0)
+                                          difference: changed ? diff : 0, budget: budget(0))
                 } else if amount == 0 && already == 0 && !open.isEmpty {
                     nowHint = SavingsHint(kind: .skip, slot: slot, amount: 0, parts: [],
-                                          difference: changed ? diff : 0)
+                                          difference: changed ? diff : 0, budget: budget(0))
                 }
                 plan[0].amount = sum
             } else {
@@ -203,7 +220,8 @@ struct SavingsBook {
             hint = nowHint
         } else if let next = plan.dropFirst(current == nil ? 0 : 1).first, !open.isEmpty {
             let parts = SavingsPlanner.split(next.amount, open)
-            hint = SavingsHint(kind: .upcoming, slot: next, amount: parts.reduce(0) { $0 + $1.amount }, parts: parts)
+            hint = SavingsHint(kind: .upcoming, slot: next, amount: parts.reduce(0) { $0 + $1.amount }, parts: parts,
+                               budget: budget(current == nil ? 0 : 1))
         } else {
             hint = nil
         }

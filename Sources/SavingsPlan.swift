@@ -66,17 +66,33 @@ enum SavingsPlanner {
         return max(0, (v / step).rounded(.down) * step)
     }
 
+    /// Обычные траты в день. Пока записей меньше месяца, самую крупную покупку в каждой категории
+    /// считаем раз в месяц: стрижка или заправка на первой неделе не значит, что так будет каждую неделю.
+    /// С 30-го дня это простое среднее.
+    static func dailySpend(_ items: [(category: String, amount: Double)], days: Int) -> Double {
+        guard days > 0 else { return 0 }
+        let scale = 30 / Double(days)
+        let month = Dictionary(grouping: items, by: { $0.category }).values.reduce(0.0) { sum, group in
+            let total = group.reduce(0) { $0 + $1.amount }
+            let biggest = group.map(\.amount).max() ?? 0
+            return sum + biggest * min(1, scale) + (total - biggest) * scale
+        }
+        return month / 30
+    }
+
+    /// Сколько придержать с каждого поступления, чтобы хватило до конца следующих
+    static func reserves(free: [Double]) -> [Double] {
+        var out = Array(repeating: 0.0, count: free.count)
+        for k in free.indices.reversed().dropFirst() {
+            out[k] = max(0, out[k + 1] - free[k + 1])
+        }
+        return out
+    }
+
     /// Сколько отложить с каждого поступления. `free` — остаток после платежей и обычных трат.
     /// Если на следующем поступлении денег не хватит, недостачу оставляем с предыдущего.
     static func capacity(free: [Double], share: Double) -> [Double] {
-        var out = Array(repeating: 0.0, count: free.count)
-        var need = 0.0
-        for k in free.indices.reversed() {
-            let rest = free[k] - need
-            need = max(0, -rest)
-            out[k] = rounded(max(0, rest) * share)
-        }
-        return out
+        zip(free, reserves(free: free)).map { rounded(max(0, $0 - $1) * share) }
     }
 
     /// Делит сумму между целями: по приоритету, при равном — поровну, копилкам — что осталось

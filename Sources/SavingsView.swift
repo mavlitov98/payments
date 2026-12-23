@@ -139,6 +139,10 @@ private struct HintCard: View {
     private var reason: String {
         if hint.difference > 0 { return "Потратил на \(hint.difference.rubWhole) меньше обычного" }
         if hint.difference < 0 { return "Потратил на \((-hint.difference).rubWhole) больше обычного" }
+        if let b = hint.budget, b.free > 0 {
+            return "После платежей останется \(b.free.rubWhole), до \(b.until.dayMonth) на жизнь уйдёт около \(b.spending.rubWhole)"
+                + (b.reserve >= 100 ? ". Ещё \(b.reserve.rubWhole) придержи: со следующего дохода не хватит" : "")
+        }
         if hint.kind == .skip || hint.amount <= 0 { return "После платежей останется только на жизнь" }
         return "Платежи и обычные траты уже вычтены"
     }
@@ -156,6 +160,7 @@ private struct HintCard: View {
             Text(reason)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             // Несколько целей: видно, сколько достанется каждой
             if hint.parts.count > 1 || (hint.usual != nil && !hint.parts.isEmpty) {
