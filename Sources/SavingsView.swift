@@ -34,7 +34,6 @@ struct SavingsContent: View {
         let book = SavingsBook(goals: goals, entries: entries, ledger: Ledger(payments: payments, records: records),
                                incomes: incomes, expenses: expenses)
         let active = book.active
-        let featured = active.first { $0.photo != nil && !book.isReady($0) }
 
         VStack(alignment: .leading, spacing: 16) {
             if active.isEmpty {
@@ -51,7 +50,7 @@ struct SavingsContent: View {
 
                 ForEach(active) { g in
                     NavigationLink(value: g) {
-                        GoalCard(goal: g, book: book, large: g.id == featured?.id)
+                        GoalCard(goal: g, book: book)
                     }
                     .buttonStyle(.plain)
                     .contextMenu { menu(g, book) }
@@ -65,7 +64,7 @@ struct SavingsContent: View {
                         if i > 0 { RowDivider() }
                         NavigationLink(value: g) {
                             HStack(spacing: 12) {
-                                GoalPhoto(goal: g, size: 40)
+                                GoalIcon(goal: g, size: 40)
                                 Text(g.title).font(.body.weight(.medium)).lineLimit(1)
                                 Spacer(minLength: 8)
                                 Label(g.closedAt?.dayMonth ?? "", systemImage: "checkmark.seal.fill")
@@ -99,7 +98,7 @@ struct SavingsContent: View {
     @ViewBuilder
     private func menu(_ g: Goal, _ book: SavingsBook) -> some View {
         if !book.isReady(g) {
-            Button { draft = DepositDraft(goal: g, amount: book.due(g)) } label: { Label("Отложить", systemImage: "plus") }
+            Button { draft = DepositDraft(goal: g, amount: book.planned(g)) } label: { Label("Отложить", systemImage: "plus") }
         }
         if let url = g.url {
             Link(destination: url) { Label("Открыть в магазине", systemImage: "link") }
@@ -176,9 +175,19 @@ struct GoalPhoto: View {
                 .clipShape(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
                 .accessibilityHidden(true)
         } else {
-            SymbolTile(symbol: goal.isJar ? "banknote.fill" : "bag.fill",
-                       color: goal.isJar ? Tint.green : accentBlue, size: size)
+            GoalIcon(goal: goal, size: size)
         }
+    }
+}
+
+/// Значок цели для списка: фото видно только внутри цели
+private struct GoalIcon: View {
+    let goal: Goal
+    var size: CGFloat = 52
+
+    var body: some View {
+        SymbolTile(symbol: goal.isJar ? "banknote.fill" : "bag.fill",
+                   color: goal.isJar ? Tint.green : accentBlue, size: size)
     }
 }
 
@@ -234,7 +243,6 @@ private struct WidePhoto: View {
 private struct GoalCard: View {
     let goal: Goal
     let book: SavingsBook
-    let large: Bool
 
     private var ready: Bool { book.isReady(goal) }
 
@@ -244,24 +252,13 @@ private struct GoalCard: View {
     }
 
     var body: some View {
-        if large, let img = GoalPhoto.image(goal) {
-            VStack(alignment: .leading, spacing: 14) {
-                WidePhoto(image: img, height: 150, radius: 18)
-                info.padding(.horizontal, 8)
-            }
-            .padding(10)
-            .padding(.bottom, 8)
-            .card(26)
-            .contentShape(Rectangle())
-        } else {
-            HStack(spacing: 14) {
-                GoalPhoto(goal: goal)
-                info
-            }
-            .padding(16)
-            .card(26)
-            .contentShape(Rectangle())
+        HStack(spacing: 14) {
+            GoalIcon(goal: goal)
+            info
         }
+        .padding(16)
+        .card(26)
+        .contentShape(Rectangle())
     }
 
     private var info: some View {
@@ -374,7 +371,8 @@ struct GoalDetailView: View {
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .lastTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(goal.closedAt != nil ? "Куплено" : ready ? "Можно покупать" : "Накоплено")
+                    Text(goal.closedAt != nil ? "Куплено" : ready ? "Можно покупать"
+                         : goal.isJar ? "Накоплено" : "Накоплено из \(goal.target.rubWhole)")
                         .font(.subheadline)
                         .foregroundStyle(ready || goal.closedAt != nil ? Color.green : Color.secondary)
                     Text(book.saved(goal).rubWhole)
@@ -394,16 +392,6 @@ struct GoalDetailView: View {
             }
             if !goal.isJar {
                 GoalBar(ratio: book.ratio(goal), height: 8)
-                HStack {
-                    Text("из \(goal.target.rubWhole)")
-                    Spacer()
-                    if !ready && goal.closedAt == nil {
-                        Text("осталось \(book.left(goal).rubWhole)").contentTransition(.numericText())
-                    }
-                }
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
             }
             if goal.closedAt == nil {
                 HStack(spacing: 10) {
@@ -413,7 +401,7 @@ struct GoalDetailView: View {
                         }
                     } else {
                         CapsuleButton(title: "Отложить", prominent: true) {
-                            draft = DepositDraft(goal: goal, amount: book.due(goal))
+                            draft = DepositDraft(goal: goal, amount: book.planned(goal))
                         }
                     }
                     if book.saved(goal) > 0 {

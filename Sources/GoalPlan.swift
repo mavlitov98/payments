@@ -50,7 +50,7 @@ struct GoalPlan: View {
                     }
                     PlanChart(steps: steps, saved: book.saved(goal), target: goal.isJar ? nil : goal.target,
                               deadline: goal.deadline)
-                    if !goal.isJar { outcome }
+                    if !goal.isJar && (goal.deadline != nil || forecast?.finish == nil) { outcome }
                     Rectangle().fill(.white.opacity(0.1)).frame(height: 0.5)
                 }
                 row("Приоритет", goal.priority.title)
@@ -165,22 +165,15 @@ struct GoalPlan: View {
 
     // MARK: Итог
 
-    /// Две строки и место под кнопку есть всегда: успеваешь или нет, высота одна
+    /// Место под кнопку есть всегда: успеваешь или нет, высота одна
     private var outcome: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(finishText)
-                    .font(.headline)
-                    .contentTransition(.numericText())
-                if goal.deadline != nil {
-                    Text(termText)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(isLate ? moneyOut : Color.green)
-                        .contentTransition(.numericText())
-                }
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
+            Text(termText)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(isLate || forecast?.finish == nil ? moneyOut : Color.green)
+                .contentTransition(.numericText())
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
             Spacer(minLength: 0)
             if let late = book.lateness(goal) {
                 if late.raiseHelps {
@@ -194,18 +187,14 @@ struct GoalPlan: View {
                 }
             }
         }
-        .frame(minHeight: 48)
+        .frame(minHeight: 44)
     }
 
     private var isLate: Bool { book.lateness(goal) != nil }
 
-    private var finishText: String {
-        if let finish = forecast?.finish { return "Накопишь \(finish.planDate)" }
-        return steps.isEmpty ? "Пока не накопить" : "Копить больше 10 лет"
-    }
-
     private var termText: String {
-        guard let deadline = goal.deadline, book.hasIncomes else { return " " }
+        guard book.hasIncomes else { return " " }
+        guard let deadline = goal.deadline else { return steps.isEmpty ? " " : "Копить больше 10 лет" }
         guard let finish = forecast?.finish else { return "К \(deadline.planDate) не успеваешь" }
         let cal = Calendar.current
         let days = cal.dateComponents([.day], from: cal.startOfDay(for: finish), to: cal.startOfDay(for: deadline)).day ?? 0
@@ -342,13 +331,7 @@ private struct PlanChart: View {
             }
             .frame(height: height)
             .padding(.horizontal, 7)
-            HStack {
-                Text("сегодня")
-                Spacer()
-                Text(showDeadline && toDeadline >= toLast ? "срок \(deadline?.dayMonth ?? "")" : last.planDate)
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            axis(finish: points.last, last: last)
         }
         .animation(.snappy, value: points.map(\.total))
         .sensoryFeedback(.selection, trigger: picked)
@@ -362,6 +345,33 @@ private struct PlanChart: View {
             @unknown default: break
             }
         }
+    }
+
+    /// Дата финиша стоит под последней точкой; у левого края она вытесняет «сегодня»
+    private func axis(finish: Point?, last: Date) -> some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let label: CGFloat = 130
+            let x = 7 + max(w - 14, 1) * CGFloat(finish?.x ?? 1)
+            let atEdge = x > w - label / 2
+            ZStack(alignment: .topLeading) {
+                if finish == nil || x > label / 2 + 60 {
+                    Text("сегодня")
+                }
+                if finish != nil {
+                    Text(last.planDate)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.white)
+                        .contentTransition(.numericText())
+                        .frame(width: label, alignment: atEdge ? .trailing : .center)
+                        .offset(x: atEdge ? w - label : max(x - label / 2, 0))
+                }
+            }
+            .lineLimit(1)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .frame(height: 16)
     }
 
     private func text(_ p: Point) -> String {

@@ -288,10 +288,10 @@ struct SavingsBook {
 
     func title(_ id: UUID) -> String { goals.first { $0.id == id }?.title ?? "" }
 
-    /// Сколько отложить на цель с уже пришедшего дохода
-    func due(_ g: Goal) -> Double? {
-        guard let hint, hint.kind == .now else { return nil }
-        return hint.parts.first { $0.goalID == g.id }?.amount
+    /// Сколько отложить по плану: ближайший взнос, для своей суммы — она сама
+    func planned(_ g: Goal) -> Double? {
+        if let next = forecasts[g.id]?.steps.first?.amount { return next }
+        return g.isFixed && g.fixedAmount > 0 ? min(g.fixedAmount, g.isJar ? .infinity : left(g)) : nil
     }
 
     // MARK: Прогноз
