@@ -319,14 +319,16 @@ private struct PlanChart: View {
     /// Высоты лесенки в равных промежутках: их число постоянное, поэтому график плавно перетекает
     private static func levels(_ points: [Point], saved: Double, top: Double) -> StairLevels {
         var k = 0, value = saved
-        return StairLevels(values: (0...StairLevels.count).map { i in
+        var out: [Double] = []
+        for i in 0...StairLevels.count {
             let x = Double(i) / Double(StairLevels.count)
             while k < points.count && points[k].x <= x + 1e-9 {
                 value = points[k].total
                 k += 1
             }
-            return min(value / top, 1)
-        })
+            out.append(min(value / top, 1))
+        }
+        return StairLevels(values: out)
     }
 }
 
@@ -337,9 +339,11 @@ private struct StairLevels: VectorArithmetic {
     static var zero: StairLevels { StairLevels(values: []) }
 
     private static func merge(_ a: StairLevels, _ b: StairLevels, _ sign: Double) -> StairLevels {
-        StairLevels(values: (0..<max(a.values.count, b.values.count)).map { i in
-            (i < a.values.count ? a.values[i] : 0) + sign * (i < b.values.count ? b.values[i] : 0)
-        })
+        let count: Int = max(a.values.count, b.values.count)
+        var out: [Double] = Array(repeating: 0, count: count)
+        for i in a.values.indices { out[i] = a.values[i] }
+        for i in b.values.indices { out[i] += sign * b.values[i] }
+        return StairLevels(values: out)
     }
 
     static func + (a: StairLevels, b: StairLevels) -> StairLevels { merge(a, b, 1) }

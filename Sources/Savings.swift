@@ -352,7 +352,9 @@ struct SavingsBook {
 
     /// С чего начать, когда выбирают свою сумму: чтобы успеть к сроку, иначе ближайшая по расчёту
     func suggestedFixed(_ g: Goal) -> Double {
-        perIncome(g) ?? forecasts[g.id]?.steps.first.map { SavingsPlanner.rounded($0.amount) }.flatMap { $0 > 0 ? $0 : nil } ?? 5_000
+        if let per = perIncome(g) { return per }
+        let next = SavingsPlanner.rounded(forecasts[g.id]?.steps.first?.amount ?? 0)
+        return next > 0 ? next : 5_000
     }
 
     /// Ближайшие напоминания в дни доходов
