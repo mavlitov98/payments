@@ -171,9 +171,7 @@ struct GoalPhoto: View {
 
     var body: some View {
         if let img = Self.image(goal) {
-            Image(uiImage: img)
-                .resizable()
-                .scaledToFill()
+            WholePhoto(image: img)
                 .frame(width: size, height: size)
                 .clipShape(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
                 .accessibilityHidden(true)
@@ -184,20 +182,52 @@ struct GoalPhoto: View {
     }
 }
 
-/// Фото во всю ширину
-private struct WidePhoto: View {
+/// Фото целиком, без обрезки. Поля по краям заполняет размытое продолжение того же фото:
+/// у снимка товара на белом фоне они просто белые
+private struct WholePhoto: View {
     let image: UIImage
-    let height: CGFloat
-    let radius: CGFloat
 
     var body: some View {
         Color.clear
-            .frame(height: height)
-            .frame(maxWidth: .infinity)
-            .overlay { Image(uiImage: image).resizable().scaledToFill() }
+            .overlay {
+                Image(uiImage: image)
+                    .resizable()
+                    .interpolation(.low)
+                    .scaledToFill()
+                    .blur(radius: 20, opaque: true)
+            }
+            .overlay { Image(uiImage: image).resizable().scaledToFit() }
+            .clipped()
+    }
+}
+
+/// Фото во всю ширину
+private struct WidePhoto: View {
+    let image: UIImage
+    /// nil — высота по пропорциям фото: от квадрата до 2:1
+    var height: CGFloat? = nil
+    let radius: CGFloat
+
+    private var ratio: CGFloat {
+        guard image.size.height > 0 else { return 1.6 }
+        return min(max(image.size.width / image.size.height, 1), 2)
+    }
+
+    var body: some View {
+        area
+            .overlay { WholePhoto(image: image) }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .contentShape(Rectangle())
             .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var area: some View {
+        if let height {
+            Color.clear.frame(maxWidth: .infinity).frame(height: height)
+        } else {
+            Color.clear.aspectRatio(ratio, contentMode: .fit).frame(maxWidth: .infinity)
+        }
     }
 }
 
@@ -293,7 +323,7 @@ struct GoalDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if let img = GoalPhoto.image(goal) {
-                    WidePhoto(image: img, height: 220, radius: 26)
+                    WidePhoto(image: img, radius: 26)
                 }
                 progress(book)
                 if let url = goal.url { shop(url) }

@@ -167,7 +167,11 @@ func compressedPhoto(_ image: UIImage) -> Data? {
     let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
     let format = UIGraphicsImageRendererFormat()
     format.scale = 1
-    let out = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+    format.opaque = true
+    let out = UIGraphicsImageRenderer(size: size, format: format).image { context in
+        // У PNG без фона прозрачные места делаем белыми: JPEG прозрачности не хранит
+        UIColor.white.setFill()
+        context.fill(CGRect(origin: .zero, size: size))
         image.draw(in: CGRect(origin: .zero, size: size))
     }
     return out.jpegData(compressionQuality: 0.75)
