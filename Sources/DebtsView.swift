@@ -498,17 +498,19 @@ struct DebtEntryEditor: View {
     @State private var gave: Bool
     @State private var amount: String
     @State private var personID: UUID?
-    @State private var newName = ""
+    @State private var name: String
     @State private var newIcon = DebtIcon.letter
     @State private var newColor = 0
     @State private var note: String
     @State private var date: Date
-    @State private var hasDue: Bool
-    @State private var due: Date
+    /// Срок возврата; nil — без срока
+    @State private var due: Date?
     @State private var attachment: Data?
     @State private var isPDF: Bool
     @State private var photoItem: PhotosPickerItem?
+    @State private var showPhotos = false
     @State private var showCamera = false
+    @State private var pickLook = false
     @State private var showFiles = false
     @State private var confirmDelete = false
 
@@ -518,17 +520,28 @@ struct DebtEntryEditor: View {
         _gave = State(initialValue: entry?.gave ?? gave)
         _amount = State(initialValue: entry.map { amountText($0.amount) } ?? "")
         _personID = State(initialValue: person?.id)
+        _name = State(initialValue: person?.name ?? "")
         _note = State(initialValue: entry?.note ?? "")
         _date = State(initialValue: entry?.date ?? .now)
-        _hasDue = State(initialValue: entry?.dueDate != nil)
-        _due = State(initialValue: entry?.dueDate ?? Calendar.current.date(byAdding: .month, value: 1, to: .now) ?? .now)
+        _due = State(initialValue: entry?.dueDate)
         _attachment = State(initialValue: entry?.attachment)
         _isPDF = State(initialValue: entry?.attachmentIsPDF ?? false)
     }
 
     private var color: Color { gave ? gaveColor : tookColor }
 
-    private var currentPersonID: UUID? { fixedPerson?.id ?? personID }
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
+
+    /// Человек из списка: выбран в меню или его имя набрано целиком. Иначе это новый человек
+    private var person: DebtPerson? {
+        if let fixedPerson { return fixedPerson }
+        func same(_ p: DebtPerson) -> Bool {
+            p.name.trimmingCharacters(in: .whitespaces).localizedCaseInsensitiveCompare(trimmedName) == .orderedSame
+        }
+        return people.first { $0.id == personID && same($0) } ?? people.first(where: same)
+    }
+
+    private var currentPersonID: UUID? { person?.id }
 
     /// Баланс до этой записи: плюс — тебе должны
     private var before: Double {
@@ -552,118 +565,39 @@ struct DebtEntryEditor: View {
     private var fullDebt: Double? { isReturn ? (abs(before) * 100).rounded() / 100 : nil }
 
     private var canSave: Bool {
-        parseAmount(amount) != nil
-            && (fixedPerson != nil || personID != nil || !newName.trimmingCharacters(in: .whitespaces).isEmpty)
+        parseAmount(amount) != nil && (person != nil || !trimmedName.isEmpty)
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                // С экрана человека направление уже выбрано кнопкой
-                if !directionChosen {
-                    Section {
-                        HStack(spacing: 10) {
-                            directionButton(true, "Дать", "деньги уходят от тебя", "arrow.up.right", gaveColor)
-                            directionButton(false, "Взять", "деньги приходят к тебе", "arrow.down.left", tookColor)
-                        }
-                        .padding(.vertical, 2)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 1, bottom: 0, trailing: 1))
-                    }
-                }
-
                 Section {
-                    if let fixedPerson {
-                        HStack {
-                            Text("Кто")
-                            Spacer()
-                            DebtAvatar(person: fixedPerson, size: 26)
-                            Text(fixedPerson.name).fontWeight(.semibold)
-                        }
-                    } else {
-                        Picker("Кто", selection: $personID) {
-                            Text("Новый человек").tag(UUID?.none)
-                            ForEach(people) { p in Text(p.name).tag(UUID?.some(p.id)) }
-                        }
-                        if personID == nil {
-                            TextField("Имя или объект, например «Ремонт кухни»", text: $newName)
-                            NavigationLink {
-                                ScrollView {
-                                    PersonLookPicker(name: newName.trimmingCharacters(in: .whitespaces),
-                                                     icon: $newIcon, colorIndex: $newColor)
-                                        .padding(.horizontal, 20)
-                                        .padding(.vertical, 12)
-                                }
-                                .background(AppBackground())
-                                .navigationTitle("Значок и цвет")
-                                .navigationBarTitleDisplayMode(.inline)
-                            } label: {
-                                HStack {
-                                    Text("Значок и цвет")
-                                    Spacer()
-                                    DebtAvatar(name: newName.isEmpty ? "?" : newName, icon: newIcon,
-                                               colorIndex: newColor, size: 28)
-                                }
-                            }
+                    personRow
+                    TextField("За что", text: $note)
+                        .frame(minHeight: 32)
+                } header: {
+                    VStack(spacing: 12) {
+                        AmountField(text: $amount, color: color, autofocus: entry == nil)
+                            .overlay(alignment: .trailing) { fullDebtButton }
+                        // С экрана человека направление уже выбрано кнопкой
+                        if !directionChosen {
+                            ThemeSegmented(selection: $gave, options: [
+                                (true, DebtEntry.actionTitle(gave: true, balance: before)),
+                                (false, DebtEntry.actionTitle(gave: false, balance: before))
+                            ])
                         }
                     }
-                    TextField("За что (необязательно)", text: $note)
-                    DatePicker("Дата", selection: $date, displayedComponents: .date)
-                } header: {
-                    AmountField(text: $amount, color: color)
-                        .overlay(alignment: .trailing) { fullDebtButton }
-                        .amountHeader()
+                    .amountHeader()
                 }
                 .glassRows()
 
-                if !isReturn {
-                    Section {
-                        Toggle("Вернуть до", isOn: $hasDue.animation(.snappy))
-                        if hasDue {
-                            DatePicker("Срок", selection: $due, in: date..., displayedComponents: .date)
-                        }
-                    } footer: {
-                        Text(hasDue ? "Напомню в \(Reminders.hour):00 в день срока." : "Без срока возврата.")
+                Section {
+                    DateRow(title: "Дата", date: $date)
+                    if !isReturn {
+                        OptionalDateRow(title: "Вернуть до", emptyTitle: "Без срока", date: $due, from: date,
+                                        suggested: Calendar.current.date(byAdding: .month, value: 1, to: date) ?? date)
                     }
-                    .glassRows()
-                }
-
-                Section("Фото или чек") {
-                    if let attachment {
-                        HStack(spacing: 12) {
-                            Group {
-                                if !isPDF, let img = UIImage(data: attachment) {
-                                    Image(uiImage: img).resizable().scaledToFill()
-                                } else {
-                                    ZStack {
-                                        Color.white.opacity(0.9)
-                                        Image(systemName: "doc.text.fill").foregroundStyle(.red)
-                                    }
-                                }
-                            }
-                            .frame(width: 48, height: 60)
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            Text(isPDF ? "PDF-файл" : "Фото").foregroundStyle(.secondary)
-                            Spacer()
-                            Button(role: .destructive) {
-                                withAnimation { self.attachment = nil }
-                            } label: { Image(systemName: "trash") }
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel("Убрать вложение")
-                        }
-                    }
-                    HStack(spacing: 8) {
-                        if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                            attachButton("Камера", "camera") { showCamera = true }
-                        }
-                        PhotosPicker(selection: $photoItem, matching: .images) {
-                            attachLabel("Фото", "photo")
-                        }
-                        .buttonStyle(.borderless)
-                        attachButton("Файл", "doc") { showFiles = true }
-                    }
-                    .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
+                    attachmentRow
                 }
                 .glassRows()
 
@@ -682,6 +616,8 @@ struct DebtEntryEditor: View {
                     .glassRows()
                 }
             }
+            .listSectionSpacing(14)
+            .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(AppBackground())
             .navigationTitle(title)
@@ -699,6 +635,12 @@ struct DebtEntryEditor: View {
                         .accessibilityLabel("Сохранить")
                 }
             }
+            .animation(.snappy, value: isReturn)
+            .onChange(of: date) { _, new in
+                if let d = due, d < Calendar.current.startOfDay(for: new) { due = Calendar.current.date(byAdding: .month, value: 1, to: new) }
+            }
+            .sheet(isPresented: $pickLook) { lookPicker }
+            .photosPicker(isPresented: $showPhotos, selection: $photoItem, matching: .images)
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
                 Task {
@@ -759,56 +701,97 @@ struct DebtEntryEditor: View {
         .animation(.snappy(duration: 0.25), value: fullDebt)
     }
 
-    private func directionButton(_ value: Bool, _ title: String, _ hint: String,
-                                 _ symbol: String, _ tint: Color) -> some View {
-        let on = gave == value
-        return Button {
-            withAnimation(.snappy) { gave = value }
-        } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Label(title, systemImage: symbol)
-                    .font(.title3.weight(.bold))
-                Text(hint).font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.85)
+    /// Кто: значок и имя. У нового человека значок можно сменить, знакомого — выбрать из меню справа
+    private var personRow: some View {
+        HStack(spacing: 12) {
+            if let person {
+                DebtAvatar(person: person, size: 38)
+            } else {
+                Button { pickLook = true } label: {
+                    DebtAvatar(name: trimmedName.isEmpty ? "?" : trimmedName, icon: newIcon,
+                               colorIndex: newColor, size: 38)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Выбрать значок и цвет")
             }
-            .foregroundStyle(on ? tint : Color.white.opacity(0.75))
-            .padding(.horizontal, 16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 84)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(on ? tint.opacity(0.16) : Color.white.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(on ? tint : Color.white.opacity(0.08), lineWidth: on ? 1.5 : 1))
-            .contentShape(Rectangle())
+            if let fixedPerson {
+                Text(fixedPerson.name).font(.body.weight(.medium)).lineLimit(1)
+            } else {
+                TextField("Кто", text: $name)
+                    .font(.body.weight(.medium))
+                if !people.isEmpty {
+                    Menu {
+                        ForEach(people) { p in
+                            Button(p.name) {
+                                withAnimation(.snappy) {
+                                    personID = p.id
+                                    name = p.name
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 40, height: 38, alignment: .trailing)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Выбрать из списка")
+                }
+            }
+        }
+    }
+
+    private var attachmentRow: some View {
+        Menu {
+            if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button { showCamera = true } label: { Label("Камера", systemImage: "camera") }
+            }
+            Button { showPhotos = true } label: { Label("Фото", systemImage: "photo") }
+            Button { showFiles = true } label: { Label("Файл", systemImage: "doc") }
+            if attachment != nil {
+                Button(role: .destructive) {
+                    withAnimation(.snappy) {
+                        attachment = nil
+                        photoItem = nil
+                    }
+                } label: { Label("Убрать", systemImage: "trash") }
+            }
+        } label: {
+            ValueRow(title: "Фото или чек", value: attachment == nil ? "Нет" : isPDF ? "PDF" : "Фото")
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private func attachLabel(_ title: String, _ symbol: String) -> some View {
-        VStack(spacing: 5) {
-            Image(systemName: symbol).font(.system(size: 18))
-            Text(title).font(.caption.weight(.semibold))
+    private var lookPicker: some View {
+        NavigationStack {
+            ScrollView {
+                PersonLookPicker(name: trimmedName, icon: $newIcon, colorIndex: $newColor)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
+            }
+            .background(AppBackground())
+            .navigationTitle("Значок и цвет")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button { pickLook = false } label: { Image(systemName: "checkmark") }
+                        .accessibilityLabel("Готово")
+                }
+            }
         }
-        .foregroundStyle(.white.opacity(0.85))
-        .frame(maxWidth: .infinity)
-        .frame(height: 60)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .strokeBorder(.white.opacity(0.28), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-        .contentShape(Rectangle())
-    }
-
-    private func attachButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { attachLabel(title, symbol) }
-            .buttonStyle(.borderless)
+        .tint(accentBlue)
     }
 
     private func save() {
         guard let value = parseAmount(amount) else { return }
-        var pid = fixedPerson?.id ?? personID
+        let isReturn = self.isReturn
+        var pid = currentPersonID
         if pid == nil {
-            let name = newName.trimmingCharacters(in: .whitespaces)
-            guard !name.isEmpty else { return }
-            let p = DebtPerson(name: name, isObject: DebtIcon.isObject(newIcon))
+            guard !trimmedName.isEmpty else { return }
+            let p = DebtPerson(name: trimmedName, isObject: DebtIcon.isObject(newIcon))
             p.icon = newIcon
             p.colorIndex = newColor
             ctx.insert(p)
@@ -816,7 +799,6 @@ struct DebtEntryEditor: View {
         }
         guard let pid else { return }
         let text = note.trimmingCharacters(in: .whitespaces)
-        let isReturn = self.isReturn
         let e = entry ?? DebtEntry(personID: pid, amount: value, gave: gave, isReturn: isReturn, date: date, note: text)
         e.personID = pid
         e.amount = value
@@ -824,7 +806,7 @@ struct DebtEntryEditor: View {
         e.isReturn = isReturn
         e.date = date
         e.note = text
-        e.dueDate = (!isReturn && hasDue) ? due.noon : nil
+        e.dueDate = isReturn ? nil : due?.noon
         e.attachment = attachment
         e.attachmentIsPDF = attachment != nil && isPDF
         if entry == nil { ctx.insert(e) }
