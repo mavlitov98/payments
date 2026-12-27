@@ -27,13 +27,13 @@ enum WidgetSync {
         let ledger = Ledger(payments: payments, records: records)
         let period = Period.current
         let balanceLoad = UserDefaults.standard.object(forKey: "balanceLoad") as? Bool ?? true
-        let alloc = incomes.isEmpty ? Allocation.empty
+        let alloc = incomes.regular.isEmpty ? Allocation.empty
             : Allocator.compute(ledger: ledger, incomes: incomes, period: period, balance: balanceLoad)
 
         var s = WidgetSnapshot()
         s.theme = AppTheme.current.rawValue
         s.period = period
-        s.hasIncomes = !incomes.isEmpty
+        s.hasIncomes = !incomes.regular.isEmpty
 
         func group(_ o: Occurrence, overdue: Bool) -> String {
             if overdue { return "Просрочено" }
@@ -41,7 +41,7 @@ enum WidgetSync {
                 let slot = alloc.slots[k]
                 return "\(slot.income.name) \(slot.date.dayMonth)"
             }
-            return incomes.isEmpty ? "Предстоящие" : "Без источника"
+            return incomes.regular.isEmpty ? "Предстоящие" : "Без источника"
         }
         func item(_ o: Occurrence, overdue: Bool) -> WPayment {
             WPayment(id: o.id, paymentID: o.payment.id, period: o.period, title: o.payment.title,

@@ -515,6 +515,7 @@ private struct WhySheet: View {
             Form {
                 Section {
                     row("\(slot.name), \(slot.date.dayMonth)", budget.income.rubWhole)
+                    if budget.extra >= 1 { row("Разовые доходы", "+\(budget.extra.rubWhole)") }
                     row("Платежи", "−\(budget.payments.rubWhole)", note: "с этого дохода", color: moneyOut)
                     row("На жизнь", "−\(budget.spending.rubWhole)",
                         note: "\(budget.days) \(ruDays(budget.days)) примерно по \(daily.rubWhole)", color: moneyOut)

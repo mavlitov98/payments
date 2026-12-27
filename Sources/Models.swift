@@ -67,7 +67,7 @@ final class PaymentRecord {
     }
 }
 
-/// Регулярный доход: аванс, зарплата и т.п.
+/// Доход: ежемесячный (аванс, зарплата) или разовый
 @Model
 final class Income {
     var id: UUID = UUID()
@@ -78,12 +78,17 @@ final class Income {
     /// Сколько оставлять себе с этого дохода, не отдавая на платежи
     var reserve: Double = 0
     var createdAt: Date = Date()
+    /// День разового дохода (подработка, продажа); nil — доход каждый месяц
+    var onceDate: Date?
 
-    init(name: String, day: Int, amount: Double) {
+    init(name: String, day: Int, amount: Double, onceDate: Date? = nil) {
         self.name = name
         self.day = day
         self.amount = amount
+        self.onceDate = onceDate
     }
+
+    var isOnce: Bool { onceDate != nil }
 
     /// Дата дохода в месяце p
     func date(in p: Int) -> Date {
@@ -114,4 +119,11 @@ final class Expense {
     }
 
     var category: ExpenseCategory { ExpenseCategory(rawValue: categoryRaw) ?? .other }
+}
+
+extension Array where Element == Income {
+    /// Ежемесячные: по ним строятся поступления
+    var regular: [Income] { filter { !$0.isOnce } }
+    /// Разовые, сначала новые
+    var once: [Income] { filter(\.isOnce).sorted { ($0.onceDate ?? .now) > ($1.onceDate ?? .now) } }
 }

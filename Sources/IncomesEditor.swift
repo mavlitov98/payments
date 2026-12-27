@@ -11,7 +11,9 @@ struct IncomesEditor: View {
     @State private var adding = false
     @State private var editing: Income?
 
-    private var total: Double { incomes.reduce(0) { $0 + $1.amount } }
+    private var regular: [Income] { incomes.regular }
+    private var once: [Income] { incomes.once }
+    private var total: Double { regular.reduce(0) { $0 + $1.amount } }
 
     var body: some View {
         if embedded {
@@ -32,16 +34,13 @@ struct IncomesEditor: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 summary
-                if !incomes.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(incomes) { income in
-                            Button { editing = income } label: { row(income) }
-                                .buttonStyle(.plain)
-                            if income.id != incomes.last?.id { RowDivider() }
-                        }
-                    }
-                    .padding(.vertical, 4)
-                    .card(26)
+                if !regular.isEmpty {
+                    rows(regular)
+                        .padding(.vertical, 4)
+                        .card(26)
+                }
+                if !once.isEmpty {
+                    GlassSection(title: "Разовые") { rows(once) }
                 }
             }
             .padding(.horizontal, 16)
@@ -57,7 +56,7 @@ struct IncomesEditor: View {
                     .accessibilityLabel("Новый доход")
             }
         }
-        .sheet(isPresented: $adding) { IncomeEditor(income: nil, suggestedDay: incomes.isEmpty ? 10 : 25) }
+        .sheet(isPresented: $adding) { IncomeEditor(income: nil, suggestedDay: regular.isEmpty ? 10 : 25) }
         .sheet(item: $editing) { IncomeEditor(income: $0) }
     }
 
@@ -72,7 +71,7 @@ struct IncomesEditor: View {
                 .monospacedDigit()
                 .contentTransition(.numericText())
                 .animation(.snappy, value: total)
-            if incomes.isEmpty {
+            if regular.isEmpty {
                 Text("Добавь аванс и зарплату — покажу, какие платежи оплачивать из какого дохода")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -82,6 +81,16 @@ struct IncomesEditor: View {
         .padding(.top, 8)
     }
 
+    private func rows(_ list: [Income]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(list) { income in
+                Button { editing = income } label: { row(income) }
+                    .buttonStyle(.plain)
+                if income.id != list.last?.id { RowDivider() }
+            }
+        }
+    }
+
     private func row(_ income: Income) -> some View {
         HStack(spacing: 12) {
             SymbolTile(symbol: "banknote.fill", color: Tint.green, size: 42)
@@ -89,7 +98,7 @@ struct IncomesEditor: View {
                 Text(income.name.isEmpty ? "Доход" : income.name)
                     .font(.body.weight(.medium))
                     .lineLimit(1)
-                Text("\(income.day)-го числа")
+                Text(income.onceDate?.dayMonthSmart ?? "\(income.day)-го числа")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -105,8 +114,8 @@ struct IncomesEditor: View {
     }
 }
 
-/// Доход: сумма, название, число месяца
-private struct IncomeEditor: View {
+/// Доход: сумма, название и число месяца либо дата, если он разовый
+struct IncomeEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var ctx
 
@@ -114,6 +123,8 @@ private struct IncomeEditor: View {
     @State private var amount: String
     @State private var name: String
     @State private var day: Int
+    @State private var isOnce: Bool
+    @State private var date: Date
     @State private var confirmDelete = false
 
     init(income: Income?, suggestedDay: Int = 25) {
@@ -121,6 +132,8 @@ private struct IncomeEditor: View {
         _amount = State(initialValue: income.flatMap { $0.amount > 0 ? amountText($0.amount) : nil } ?? "")
         _name = State(initialValue: income?.name ?? "")
         _day = State(initialValue: income?.day ?? suggestedDay)
+        _isOnce = State(initialValue: income?.isOnce ?? false)
+        _date = State(initialValue: income?.onceDate ?? .now)
     }
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -139,7 +152,13 @@ private struct IncomeEditor: View {
                 .glassRows()
 
                 Section {
-                    DayOfMonthRow(title: "Число месяца", day: $day)
+                    MenuRow(title: "Повтор", selection: $isOnce.animation(.snappy),
+                            options: [(value: false, title: "Каждый месяц"), (value: true, title: "Один раз")])
+                    if isOnce {
+                        DateRow(title: "Дата", date: $date)
+                    } else {
+                        DayOfMonthRow(title: "Число месяца", day: $day)
+                    }
                 }
                 .glassRows()
 
@@ -186,8 +205,9 @@ private struct IncomeEditor: View {
             income.name = trimmed
             income.amount = value
             income.day = day
+            income.onceDate = isOnce ? date.noon : nil
         } else {
-            ctx.insert(Income(name: trimmed, day: day, amount: value))
+            ctx.insert(Income(name: trimmed, day: day, amount: value, onceDate: isOnce ? date.noon : nil))
         }
         try? ctx.save()
         dismiss()

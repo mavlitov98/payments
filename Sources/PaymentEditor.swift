@@ -71,7 +71,7 @@ struct PaymentEditor: View {
 
     private var incomeOptions: [(value: UUID?, title: String)] {
         var out: [(value: UUID?, title: String)] = [(nil, "Автоматически")]
-        for inc in incomes { out.append((inc.id, "\(inc.name), \(inc.day)-е")) }
+        for inc in incomes.regular { out.append((inc.id, "\(inc.name), \(inc.day)-е")) }
         return out
     }
 
@@ -106,7 +106,7 @@ struct PaymentEditor: View {
                                         from: date, suggested: Self.yearAfter(date))
                     }
                     MenuRow(title: "Напомнить", selection: $remind, options: remindOptions)
-                    if !incomes.isEmpty {
+                    if !incomes.regular.isEmpty {
                         MenuRow(title: "Оплачивать из", selection: $pinned, options: incomeOptions)
                     }
                 }

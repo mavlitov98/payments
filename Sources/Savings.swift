@@ -90,9 +90,11 @@ struct SavingsHint {
         /// Придержать: на следующем доходе не хватит
         let reserve: Double
         let until: Date
+        /// Разовые доходы, которые уже пришли
+        var extra: Double = 0
 
         /// Остаток дохода после платежей
-        var free: Double { income - payments }
+        var free: Double { income + extra - payments }
         /// Остаток после платежей, жизни и запаса на следующий доход
         var rest: Double { max(0, free - spending - reserve) }
     }
@@ -147,7 +149,7 @@ struct SavingsBook {
         // Первую неделю о тратах почти ничего не известно, предлагаем вдвое осторожнее
         let useShare = tracked >= 7 ? share : share / 2
 
-        let active = incomes.filter { $0.amount > 0 }.count
+        let active = incomes.regular.filter { $0.amount > 0 }.count
         hasIncomes = active > 0
         let alloc = active == 0 ? Allocation.empty
             : Allocator.compute(ledger: ledger, incomes: incomes, period: Period.current, balance: balance)
@@ -169,14 +171,21 @@ struct SavingsBook {
 
         let range = Array(first..<end)
         let spend = range.map { k in k + 1 < all.count ? daily * Double(days(dayOf[k], dayOf[k + 1])) : 0 }
-        let free = range.enumerated().map { i, k in alloc.free(k) - spend[i] }
+        func extra(_ k: Int) -> Double { all[k].arrived(by: today).reduce(0) { $0 + $1.amount } }
+        // Разовые деньги, которых ещё нет на руках, могут покрыть платежи и траты, но откладывать их рано
+        let free = range.enumerated().map { i, k -> Double in
+            let rest = alloc.free(k) - spend[i]
+            let pending = all[k].extras.reduce(0) { $0 + $1.amount } - extra(k)
+            return pending > 0 && rest > 0 ? max(0, rest - pending) : rest
+        }
         let caps = SavingsPlanner.capacity(free: free, share: useShare)
         let reserves = SavingsPlanner.reserves(free: free)
         func budget(_ i: Int) -> SavingsHint.Budget? {
             let k = range[i]
             guard k + 1 < all.count else { return nil }
-            return .init(income: all[k].budget, payments: alloc.load[k], days: days(dayOf[k], dayOf[k + 1]),
-                         share: useShare, amount: caps[i], spending: spend[i], reserve: reserves[i], until: dayOf[k + 1])
+            return .init(income: all[k].income.budget, payments: alloc.load[k], days: days(dayOf[k], dayOf[k + 1]),
+                         share: useShare, amount: caps[i], spending: spend[i], reserve: reserves[i], until: dayOf[k + 1],
+                         extra: extra(k))
         }
         var plan = range.enumerated().map { i, k in
             PlanSlot(key: Self.key(all[k]), incomeID: all[k].income.id, name: all[k].income.name,
@@ -190,7 +199,7 @@ struct SavingsBook {
         let near = Array(plan.indices.dropFirst(current == nil ? 0 : 1).prefix(active * 3))
         if near.count == active * 3 {
             func avg(_ v: (Int) -> Double) -> Double { near.reduce(0) { $0 + v($1) } / 3 }
-            month = Month(income: avg { all[range[$0]].budget }, payments: avg { alloc.load[range[$0]] },
+            month = Month(income: avg { all[range[$0]].income.budget }, payments: avg { alloc.load[range[$0]] },
                           spending: avg { spend[$0] }, saving: SavingsPlanner.rounded(avg { plan[$0].amount }))
         } else {
             month = nil
@@ -204,8 +213,11 @@ struct SavingsBook {
         if let c = current {
             let slot = plan[0]
             let since = entries.filter { !$0.isInitial && !$0.isExtra && $0.amount > 0 && $0.date >= slot.date }
-            let settled = since.contains { $0.slotKey == slot.key }
-            let fresh = days(slot.date, today) <= 10
+            // Пришла подработка — предлагаем снова, уже с учётом того, что отложил раньше
+            let lastExtra = all[c].arrived(by: today)
+                .map { max(cal.startOfDay(for: $0.onceDate ?? now), $0.createdAt) }.max()
+            let settled = since.contains { $0.slotKey == slot.key && $0.date >= (lastExtra ?? slot.date) }
+            let fresh = days(max(slot.date, lastExtra.map { cal.startOfDay(for: $0) } ?? slot.date), today) <= 10
             if fresh && !settled {
                 var amount = slot.amount
                 var diff = 0.0

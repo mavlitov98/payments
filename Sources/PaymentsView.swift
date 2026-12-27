@@ -13,6 +13,9 @@ struct PaymentsView: View {
     @State private var showIncomes = false
     /// Раскрытые блоки «Наперёд за …» (id группы); по умолчанию все свёрнуты
     @State private var openAhead: Set<String> = []
+    /// Группы, где раскрыты разовые доходы
+    @State private var openExtras: Set<String> = []
+    @State private var editingIncome: Income?
 
     var body: some View {
         let ledger = Ledger(payments: payments, records: records)
@@ -23,7 +26,7 @@ struct PaymentsView: View {
         let paid = monthItems.filter(\.isPaid)
         let total = (monthItems + overdue).reduce(0) { $0 + $1.amount }
         let paidSum = paid.reduce(0) { $0 + $1.amount }
-        let alloc = incomes.isEmpty ? Allocation.empty
+        let alloc = incomes.regular.isEmpty ? Allocation.empty
             : Allocator.compute(ledger: ledger, incomes: incomes, period: period, balance: balance)
         let nextItems = ledger.occurrences(in: Period.add(period, 1))
         let groups = IncomeGroup.make(monthItems, ahead: nextItems, alloc, period: period)
@@ -39,12 +42,12 @@ struct PaymentsView: View {
                 } else {
                     SummaryCard(left: total - paidSum, paid: paidSum, total: total,
                                 overdueCount: upcoming.filter { $0.date.daysFromToday < 0 }.count)
-                    if incomes.isEmpty {
+                    if incomes.regular.isEmpty {
                         IncomePromptCard { showIncomes = true }
                     }
                 }
 
-                if incomes.isEmpty {
+                if incomes.regular.isEmpty {
                     if !upcoming.isEmpty {
                         GlassSection(title: "Предстоящие") { rows(upcoming, alloc) }
                     }
@@ -60,9 +63,13 @@ struct PaymentsView: View {
                         GlassSection(title: g.title, trailing: g.trailing, trailingColor: g.trailingColor,
                                      progress: g.slot == nil ? nil : g.ratio,
                                      progressColor: g.free < 0 ? overdueRed : accentBlue) {
+                            if let slot = g.slot, !slot.extras.isEmpty {
+                                extrasBlock(g.id, slot.extras)
+                                if !g.items.isEmpty { RowDivider() }
+                            }
                             rows(g.items, alloc)
                             if !g.ahead.isEmpty {
-                                if !g.items.isEmpty { RowDivider() }
+                                if !g.items.isEmpty || g.slot?.extras.isEmpty == false { RowDivider() }
                                 aheadBlock(g)
                             }
                         }
@@ -82,6 +89,77 @@ struct PaymentsView: View {
         .sheet(isPresented: $showIncomes) {
             IncomesEditor()
         }
+        .sheet(item: $editingIncome) { IncomeEditor(income: $0) }
+    }
+
+    /// Разовые доходы группы: один — строкой, несколько — свёрнуты в одну строку
+    @ViewBuilder
+    private func extrasBlock(_ id: String, _ extras: [Income]) -> some View {
+        if extras.count == 1, let one = extras.first {
+            Button { editingIncome = one } label: { extraRow(one, arrow: false) }
+                .buttonStyle(.plain)
+        } else {
+            let open = openExtras.contains(id)
+            let sum = extras.reduce(0) { $0 + $1.amount }
+            Button {
+                withAnimation(.snappy) {
+                    if open { openExtras.remove(id) } else { openExtras.insert(id) }
+                }
+            } label: {
+                extraLine("\(extras.count) разовых", Self.span(extras), sum) {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(open ? 180 : 0))
+                        .frame(width: 20)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(open ? "Свернуть" : "Показать доходы")
+            if open {
+                ForEach(extras) { income in
+                    RowDivider()
+                    Button { editingIncome = income } label: { extraRow(income, arrow: true) }
+                        .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func extraRow(_ income: Income, arrow: Bool) -> some View {
+        extraLine(income.name, (income.onceDate ?? .now).dayMonth, income.amount) {
+            // Суммы стоят ровно под общей, у которой справа стрелка
+            if arrow { Color.clear.frame(width: 20, height: 1) }
+        }
+    }
+
+    private func extraLine<Tail: View>(_ title: String, _ dates: String, _ sum: Double,
+                                       @ViewBuilder tail: () -> Tail) -> some View {
+        HStack(spacing: 6) {
+            Text(title).lineLimit(1)
+            Text(dates).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
+            Spacer(minLength: 8)
+            Text("+\(sum.rubWhole)")
+                .fontWeight(.semibold)
+                .monospacedDigit()
+                .foregroundStyle(tookColor)
+                .fixedSize()
+            tail()
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 16)
+        .frame(minHeight: 48)
+        .contentShape(Rectangle())
+    }
+
+    /// «15–17 января», «28 января – 3 февраля»
+    private static func span(_ extras: [Income]) -> String {
+        let dates = extras.compactMap(\.onceDate)
+        guard let a = dates.min(), let b = dates.max() else { return "" }
+        let cal = Calendar.current
+        if cal.isDate(a, inSameDayAs: b) { return a.dayMonth }
+        return Period.of(a) == Period.of(b) ? "\(cal.component(.day, from: a))–\(b.dayMonth)"
+            : "\(a.dayMonth) – \(b.dayMonth)"
     }
 
     /// Платежи следующего месяца, которые платятся из дохода этого месяца
@@ -331,9 +409,10 @@ struct IncomeGroup: Identifiable {
     /// Платежи следующего месяца из этого же дохода
     var ahead: [Occurrence] = []
     let load: Double
+    /// Меньше нуля — не хватает в сумме или к дате одного из платежей
+    var free: Double = 0
 
     var budget: Double { slot?.budget ?? 0 }
-    var free: Double { budget - load }
     var ownSum: Double { items.reduce(0) { $0 + $1.amount } }
     var otherSum: Double { slot == nil ? 0 : load - ownSum }
 
@@ -360,14 +439,19 @@ struct IncomeGroup: Identifiable {
             guard let k = alloc.slotIndex(for: o), Period.of(alloc.slots[k].date) == period else { continue }
             aheadBySlot[k, default: []].append(o)
         }
-        let keys = Set(byslot.keys).union(aheadBySlot.keys).sorted()
+        // Поступление с разовыми доходами видно, даже если платить из него нечего
+        let withExtras = alloc.slots.indices.filter {
+            !alloc.slots[$0].extras.isEmpty && Period.of(alloc.slots[$0].date) == period
+        }
+        let keys = Set(byslot.keys).union(aheadBySlot.keys).union(withExtras).sorted()
         return keys.map { k in
             let list = (byslot[k] ?? []).sorted { $0.date < $1.date }
             if k < 0 {
                 return IncomeGroup(id: "none", slot: nil, items: list, load: list.reduce(0) { $0 + $1.amount })
             }
             return IncomeGroup(id: alloc.slots[k].id, slot: alloc.slots[k], items: list,
-                               ahead: (aheadBySlot[k] ?? []).sorted { $0.date < $1.date }, load: alloc.load[k])
+                               ahead: (aheadBySlot[k] ?? []).sorted { $0.date < $1.date }, load: alloc.load[k],
+                               free: alloc.free(k))
         }
     }
 }

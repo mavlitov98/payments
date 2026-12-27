@@ -67,8 +67,8 @@ struct SettingsView: View {
                         IncomesEditor(embedded: true)
                     } label: {
                         SettingsLabel(title: "Доходы", symbol: "banknote.fill", color: Tint.green,
-                                      value: incomes.isEmpty ? "Не указаны"
-                                        : "\(incomes.reduce(0) { $0 + $1.amount }.rubWhole) в месяц")
+                                      value: incomes.regular.isEmpty ? "Не указаны"
+                                        : "\(incomes.regular.reduce(0) { $0 + $1.amount }.rubWhole) в месяц")
                     }
                     Toggle(isOn: $balance) {
                         SettingsLabel(title: "Балансировать нагрузку", symbol: "scalemass.fill", color: Tint.blue)
