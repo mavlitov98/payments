@@ -22,6 +22,7 @@ struct BackupFile: Codable {
         var id: UUID, title: String, amount: Double, dueDate: Date, anchorDay: Int, isMonthly: Bool
         var endDate: Date?, remindDaysBefore: Int, icon: String, customImage: Data?, createdAt: Date
         var pinnedIncomeID: UUID?, interestRate: Double, balanceOverride: Double?, balanceAtPaidCount: Int
+        var isYearly: Bool?
     }
     struct RecordDTO: Codable { var id: UUID, paymentID: UUID, period: Int, amount: Double, paidAt: Date }
     struct IncomeDTO: Codable { var id: UUID, name: String, day: Int, amount: Double, reserve: Double, createdAt: Date }
@@ -73,7 +74,8 @@ enum Backup {
                   isMonthly: $0.isMonthly, endDate: $0.endDate, remindDaysBefore: $0.remindDaysBefore,
                   icon: $0.icon, customImage: $0.customImage, createdAt: $0.createdAt,
                   pinnedIncomeID: $0.pinnedIncomeID, interestRate: $0.interestRate,
-                  balanceOverride: $0.balanceOverride, balanceAtPaidCount: $0.balanceAtPaidCount)
+                  balanceOverride: $0.balanceOverride, balanceAtPaidCount: $0.balanceAtPaidCount,
+                  isYearly: $0.isYearly)
         }
         f.records = all(ctx, PaymentRecord.self).map {
             .init(id: $0.id, paymentID: $0.paymentID, period: $0.period, amount: $0.amount, paidAt: $0.paidAt)
@@ -142,6 +144,7 @@ enum Backup {
             p.id = x.id
             p.dueDate = x.dueDate
             p.anchorDay = x.anchorDay
+            p.isYearly = x.isYearly ?? false
             p.createdAt = x.createdAt
             p.pinnedIncomeID = x.pinnedIncomeID
             p.interestRate = x.interestRate

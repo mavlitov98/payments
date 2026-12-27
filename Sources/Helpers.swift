@@ -91,6 +91,13 @@ extension Date {
         formatted(.dateTime.day().month(.wide).locale(ru))
     }
 
+    /// "25 декабря", а для другого года "25 декабря 2027"
+    var dayMonthSmart: String {
+        let cal = Calendar.current
+        return cal.isDate(self, equalTo: .now, toGranularity: .year)
+            ? dayMonth : dayMonth + " \(cal.component(.year, from: self))"
+    }
+
     /// "25 дек"
     var dayMonthShort: String {
         let f = DateFormatter()

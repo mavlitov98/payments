@@ -29,17 +29,17 @@ extension Payment {
     var startPeriod: Int { Period.of(dueDate) }
 
     /// Последний месяц платежей; nil — бессрочно
-    var lastPeriod: Int? { isMonthly ? endDate.map(Period.of) : startPeriod }
+    var lastPeriod: Int? { isMonthly ? endDate.map(Period.of) : isYearly ? nil : startPeriod }
 
     func occurs(in p: Int) -> Bool {
         guard p >= startPeriod else { return false }
         if let last = lastPeriod, p > last { return false }
-        return true
+        return !isYearly || p % 100 == startPeriod % 100
     }
 
     /// Дата платежа в месяце p
     func date(in p: Int) -> Date {
-        if !isMonthly { return dueDate }
+        if !isMonthly && !isYearly { return dueDate }
         let cal = Calendar.current
         let start = Period.monthStart(p)
         let days = cal.range(of: .day, in: .month, for: start)?.count ?? 28
@@ -73,6 +73,7 @@ extension Payment {
 
     /// Подпись под названием: банк или категория
     var subtitle: String {
+        if isYearly { return "Раз в год" }
         if let bank { return bank.name }
         if icon.hasPrefix("cat:"), let c = PaymentCategory(rawValue: String(icon.dropFirst(4))) { return c.title }
         return isMonthly ? "Ежемесячно" : "Разовый"
@@ -151,9 +152,13 @@ struct Ledger {
         var out: [Occurrence] = []
         var q = max(p.startPeriod, Period.current)
         var guardCount = 0
-        while out.count < limit && p.occurs(in: q) && guardCount < 36 {
-            let o = occurrence(p, q)
-            if !o.isPaid { out.append(o) }
+        while out.count < limit && guardCount < 36 {
+            if let last = p.lastPeriod, q > last { break }
+            // Годовой платёж есть не в каждом месяце: пустые пропускаем
+            if p.occurs(in: q) {
+                let o = occurrence(p, q)
+                if !o.isPaid { out.append(o) }
+            }
             q = Period.add(q, 1)
             guardCount += 1
         }

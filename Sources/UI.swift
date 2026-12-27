@@ -279,40 +279,6 @@ struct SelectableTile<Tile: View>: View {
     }
 }
 
-/// Горизонтальная лента значков внутри Form
-struct IconStrip<Item: Identifiable, Tile: View>: View {
-    let items: [Item]
-    let isSelected: (Item) -> Bool
-    let label: (Item) -> String
-    @ViewBuilder let tile: (Item) -> Tile
-    let onPick: (Item) -> Void
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                HStack(spacing: 4) {
-                    ForEach(items) { item in
-                        Button { onPick(item) } label: {
-                            SelectableTile(selected: isSelected(item), label: label(item)) { tile(item) }
-                        }
-                        .buttonStyle(.plain)
-                        .id(item.id)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 12)
-            }
-            .scrollIndicators(.hidden)
-            .onAppear {
-                if let sel = items.first(where: isSelected) {
-                    proxy.scrollTo(sel.id, anchor: .center)
-                }
-            }
-        }
-        .listRowInsets(EdgeInsets())
-    }
-}
-
 /// Сетка значков внутри Form
 struct PickerGrid<Item: Identifiable, Tile: View>: View {
     let items: [Item]

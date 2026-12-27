@@ -467,8 +467,6 @@ struct DebtEntryRow: View {
 
     /// Дата, за что и сколько осталось после возврата
     private var details: String {
-        let thisYear = Calendar.current.isDate(entry.date, equalTo: .now, toGranularity: .year)
-        let day = entry.date.dayMonth + (thisYear ? "" : " \(Calendar.current.component(.year, from: entry.date))")
         let closed = entry.isReturn && abs(after) < 0.5
         let rest: String
         if !entry.isReturn {
@@ -482,7 +480,7 @@ struct DebtEntryRow: View {
             rest = "осталось " + abs(after).rub
         }
         let note = closed && entry.note == "долг закрыт" ? "" : entry.note
-        return [day, note, rest].filter { !$0.isEmpty }.joined(separator: ", ")
+        return [entry.date.dayMonthSmart, note, rest].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
 
