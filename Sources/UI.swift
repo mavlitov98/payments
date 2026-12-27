@@ -128,6 +128,7 @@ struct GlassSection<Content: View>: View {
     let title: String
     var trailing: String = ""
     var trailingColor: Color = .secondary
+    var trailingFont: Font = .footnote.weight(.semibold)
     /// Заполненность (0…1) — тонкая полоса под заголовком; nil — без полосы
     var progress: Double? = nil
     var progressColor: Color = accentBlue
@@ -140,7 +141,8 @@ struct GlassSection<Content: View>: View {
                 Spacer()
                 if !trailing.isEmpty {
                     Text(trailing)
-                        .font(.footnote.weight(.semibold))
+                        .font(trailingFont)
+                        .monospacedDigit()
                         .foregroundStyle(trailingColor)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)

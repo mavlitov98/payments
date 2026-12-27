@@ -25,8 +25,8 @@ struct DebtsView: View {
         let owedToMe = visible.filter { book.balance(of: $0) > 0 }.sorted { book.balance(of: $0) > book.balance(of: $1) }
         let iOwe = visible.filter { book.balance(of: $0) < 0 }.sorted { book.balance(of: $0) < book.balance(of: $1) }
         let settled = visible.filter { book.balance(of: $0) == 0 }
-        let toMeSum = people.reduce(0) { $0 + max(0, book.balance(of: $1)) }
-        let iOweSum = people.reduce(0) { $0 + max(0, -book.balance(of: $1)) }
+        let toMeSum = owedToMe.reduce(0) { $0 + book.balance(of: $1) }
+        let iOweSum = iOwe.reduce(0) { $0 - book.balance(of: $1) }
 
         NavigationStack {
             ScrollView {
@@ -39,13 +39,6 @@ struct DebtsView: View {
                                     title: "Все в расчёте",
                                     text: "Запиши, кому дал или у кого взял, чтобы не держать в голове",
                                     button: "Записать долг") { addNew() }
-                    } else {
-                        HStack(spacing: 10) {
-                            TotalCard(title: "Мне должны", amount: toMeSum, color: tookColor,
-                                      symbol: "arrow.down.left", count: people.filter { book.balance(of: $0) > 0 }.count)
-                            TotalCard(title: "Я должен", amount: iOweSum, color: gaveColor,
-                                      symbol: "arrow.up.right", count: people.filter { book.balance(of: $0) < 0 }.count)
-                        }
                     }
 
                     if people.count > 6 {
@@ -66,10 +59,12 @@ struct DebtsView: View {
                     }
 
                     if !owedToMe.isEmpty {
-                        GlassSection(title: "Должны мне") { personRows(owedToMe, book) }
+                        GlassSection(title: "Мне должны", trailing: toMeSum.rubWhole, trailingColor: tookColor,
+                                     trailingFont: .title3.weight(.bold)) { personRows(owedToMe, book) }
                     }
                     if !iOwe.isEmpty {
-                        GlassSection(title: "Я должен") { personRows(iOwe, book) }
+                        GlassSection(title: "Я должен", trailing: iOweSum.rubWhole, trailingColor: gaveColor,
+                                     trailingFont: .title3.weight(.bold)) { personRows(iOwe, book) }
                     }
                     if !settled.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
@@ -77,8 +72,7 @@ struct DebtsView: View {
                                 withAnimation(.snappy) { showSettled.toggle() }
                             } label: {
                                 HStack {
-                                    Text("В расчёте").font(.title3.weight(.semibold))
-                                    Text("\(settled.count)").font(.title3).foregroundStyle(.secondary)
+                                    Text("В расчёте: \(settled.count)").foregroundStyle(.secondary)
                                     Spacer()
                                     Image(systemName: "chevron.down")
                                         .font(.footnote.weight(.semibold))
@@ -120,51 +114,6 @@ struct DebtsView: View {
         }
     }
 
-}
-
-struct TotalCard: View {
-    let title: String
-    let amount: Double
-    let color: Color
-    let symbol: String
-    let count: Int
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(title, systemImage: symbol)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .labelStyle(TintedIconLabel(color: color))
-            Text(amount.rubWhole)
-                .font(.title2.weight(.bold))
-                .foregroundStyle(color)
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Text(count == 0 ? "никто" : "\(count) \(ruPeople(count))")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(24)
-    }
-}
-
-struct TintedIconLabel: LabelStyle {
-    let color: Color
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 5) {
-            configuration.icon.foregroundStyle(color).fontWeight(.bold)
-            configuration.title
-        }
-    }
-}
-
-func ruPeople(_ n: Int) -> String {
-    let n10 = n % 10, n100 = n % 100
-    if (2...4).contains(n10) && !(12...14).contains(n100) { return "человека" }
-    return "человек"
 }
 
 /// Значки для людей и объектов
@@ -270,44 +219,38 @@ struct DebtPersonRow: View {
             DebtAvatar(person: person)
             VStack(alignment: .leading, spacing: 3) {
                 Text(person.name).font(.body.weight(.medium)).lineLimit(1)
-                Group {
-                    if let due {
-                        Text((balance > 0 ? "вернуть до " : "отдать до ") + due.dayMonth)
-                            .foregroundStyle(soon ? moneyOut : Color.secondary)
-                            .fontWeight(soon ? .semibold : .regular)
-                    } else if let last {
-                        Text(relativeDayText(last))
-                            .foregroundStyle(.secondary)
-                    }
+                if let details {
+                    Text(details)
+                        .font(.footnote)
+                        .fontWeight(soon ? .semibold : .regular)
+                        .foregroundStyle(soon ? moneyOut : Color.secondary)
+                        .lineLimit(1)
                 }
-                .font(.footnote)
-                .lineLimit(1)
             }
             Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(balance == 0 ? "0 ₽" : abs(balance).rub)
+            // Кто кому должен, видно по заголовку раздела; у тех, кто в расчёте, сумма не нужна
+            if balance != 0 {
+                Text(abs(balance).rub)
                     .font(.body.weight(.bold))
-                    .foregroundStyle(balance > 0 ? tookColor : balance < 0 ? gaveColor : Color.secondary)
+                    .foregroundStyle(balance > 0 ? tookColor : gaveColor)
                     .monospacedDigit()
-                Text(balance > 0 ? "должны тебе" : balance < 0 ? "ты должен" : "в расчёте")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .fixedSize()
             }
-            .fixedSize()
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
+        .frame(minHeight: 64)
         .contentShape(Rectangle())
+    }
+
+    /// Срок возврата, а у тех, кто в расчёте, когда была последняя запись
+    private var details: String? {
+        if let due { return "до " + due.dayMonth }
+        return balance == 0 ? last.map(relativeDayText) : nil
     }
 }
 
 // MARK: - Экран человека
-
-private struct MonthGroup: Identifiable {
-    let month: Date
-    let items: [DebtEntry]
-    var id: Date { month }
-}
 
 /// "сегодня", "вчера", "3 дня назад"
 func relativeDayText(_ date: Date) -> String {
@@ -343,95 +286,15 @@ struct DebtPersonView: View {
         let balance = book.balance(of: person)
         let after = book.runningBalance(of: person)
         let due = book.due(of: person)
-        let months = Dictionary(grouping: list) { $0.date.startOfMonth }
-            .map { MonthGroup(month: $0.key, items: $0.value) }
-            .sorted { $0.month > $1.month }
 
         ScrollView {
-            VStack(spacing: 16) {
-                VStack(spacing: 4) {
-                    DebtAvatar(person: person, size: 72)
-                    Text(person.name).font(.title2.weight(.bold)).multilineTextAlignment(.center)
-                    if let first = list.last?.date {
-                        Text("в записях с \(first.dayMonth)").font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-
-                VStack(spacing: 6) {
-                    Text(balance > 0 ? "Тебе должны" : balance < 0 ? "Ты должен" : "В расчёте")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Text(abs(balance).rubWhole)
-                        .font(.system(size: 40, weight: .bold))
-                        .foregroundStyle(balance > 0 ? tookColor : balance < 0 ? gaveColor : Color.primary)
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                    if let due {
-                        Label((balance > 0 ? "вернуть до " : "отдать до ") + due.dayMonth, systemImage: "clock")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(moneyOut)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 5)
-                            .background(Capsule().fill(moneyOut.opacity(0.16)))
-                    }
-                }
-                .padding(18)
-                .frame(maxWidth: .infinity)
-                .card(26)
-
-                HStack(spacing: 10) {
-                    bigButton("Дать", balance > 0 ? "одолжить ещё" : balance < 0 ? "отдать долг" : "дать в долг",
-                              "arrow.up.right", gaveColor) { draft = EntryDraft(gave: true, entry: nil) }
-                    bigButton("Взять", balance > 0 ? "тебе вернули" : balance < 0 ? "занять ещё" : "взять в долг",
-                              "arrow.down.left", tookColor) { draft = EntryDraft(gave: false, entry: nil) }
-                }
-
-                HStack(spacing: 10) {
-                    Button { confirmSettle = true } label: {
-                        Label("Закрыть долг", systemImage: "checkmark")
-                            .frame(maxWidth: .infinity).frame(height: 46)
-                    }
-                    .disabled(balance == 0)
-                    ShareLink(item: book.statement(of: person)) {
-                        Label("Выписка", systemImage: "square.and.arrow.up")
-                            .frame(maxWidth: .infinity).frame(height: 46)
-                    }
-                }
-                .font(.subheadline.weight(.semibold))
-                .buttonStyle(.plain)
-                .foregroundStyle(.white.opacity(0.85))
-                .background {
-                    HStack(spacing: 10) {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white.opacity(0.07))
-                        RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white.opacity(0.07))
-                    }
-                }
-
+            VStack(alignment: .leading, spacing: 18) {
+                summary(balance: balance, due: due)
                 if list.isEmpty {
                     EmptyScreen(icon: Image(systemName: "clock.arrow.circlepath"), title: "Записей нет",
-                                text: "Нажми «Дать» или «Взять», чтобы начать историю", fills: false)
-                }
-                ForEach(months) { month in
-                    GlassSection(title: month.month.monthTitle) {
-                        ForEach(Array(month.items.enumerated()), id: \.element.id) { index, e in
-                            if index > 0 { RowDivider() }
-                            DebtEntryRow(entry: e, after: after[e.id] ?? 0) { openAttachment(e) }
-                                .contentShape(Rectangle())
-                                .onTapGesture { draft = EntryDraft(gave: e.gave, entry: e) }
-                                .contextMenu {
-                                    Button { draft = EntryDraft(gave: e.gave, entry: e) } label: {
-                                        Label("Изменить", systemImage: "pencil")
-                                    }
-                                    Button(role: .destructive) {
-                                        withAnimation {
-                                            ctx.delete(e)
-                                            try? ctx.save()
-                                            Reminders.refresh(ctx)
-                                        }
-                                    } label: { Label("Удалить запись", systemImage: "trash") }
-                                }
-                        }
-                    }
+                                text: "Запиши первый долг, и здесь появится история", fills: false)
+                } else {
+                    history(list, after: after)
                 }
             }
             .padding(.horizontal, 20)
@@ -445,9 +308,17 @@ struct DebtPersonView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    if balance != 0 {
+                        Button { confirmSettle = true } label: { Label("Закрыть долг", systemImage: "checkmark") }
+                    }
+                    if !list.isEmpty {
+                        ShareLink(item: book.statement(of: person)) {
+                            Label("Отправить выписку", systemImage: "square.and.arrow.up")
+                        }
+                    }
                     Button { editPerson = true } label: { Label("Изменить", systemImage: "pencil") }
                     Button(role: .destructive) { confirmDelete = true } label: {
-                        Label("Удалить со всей историей", systemImage: "trash")
+                        Label("Удалить с историей", systemImage: "trash")
                     }
                 } label: { Image(systemName: "ellipsis") }
                 .accessibilityLabel("Ещё")
@@ -475,31 +346,70 @@ struct DebtPersonView: View {
         }
     }
 
-    private func bigButton(_ title: String, _ hint: String, _ symbol: String, _ color: Color,
-                           action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.system(size: 16, weight: .bold))
-                    .frame(width: 38, height: 38)
-                    .background(Circle().fill(color.opacity(0.2)))
+    /// Кто кому должен и два действия, названные по смыслу текущего долга
+    private func summary(balance: Double, due: Date?) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.title3.weight(.bold))
-                    Text(hint).font(.caption.weight(.medium)).opacity(0.75).lineLimit(1)
+                    Text(balance > 0 ? "Тебе должны" : balance < 0 ? "Ты должен" : "В расчёте")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text(abs(balance).rub)
+                        .font(.system(size: 38, weight: .bold))
+                        .foregroundStyle(balance > 0 ? tookColor : balance < 0 ? gaveColor : Color.primary)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    if let due {
+                        Text((balance > 0 ? "вернуть до " : "отдать до ") + due.dayMonth)
+                            .font(.subheadline)
+                            .foregroundStyle(due.daysFromToday <= 3 ? moneyOut : Color.secondary)
+                    }
                 }
                 Spacer(minLength: 0)
+                DebtAvatar(person: person, size: 48)
             }
-            .foregroundStyle(color)
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity)
-            .frame(height: 74)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(color.opacity(0.16)))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(color.opacity(0.3), lineWidth: 1))
-            .contentShape(Rectangle())
+            HStack(spacing: 10) {
+                // Главное действие гасит долг, второе его увеличивает
+                let mainGave = balance <= 0
+                CapsuleButton(title: DebtEntry.actionTitle(gave: mainGave, balance: balance), prominent: true) {
+                    draft = EntryDraft(gave: mainGave, entry: nil)
+                }
+                CapsuleButton(title: DebtEntry.actionTitle(gave: !mainGave, balance: balance), prominent: false) {
+                    draft = EntryDraft(gave: !mainGave, entry: nil)
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(title), \(hint)")
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(28)
+        .animation(.snappy, value: balance)
+    }
+
+    private func history(_ list: [DebtEntry], after: [UUID: Double]) -> some View {
+        GlassSection(title: "История") {
+            ForEach(Array(list.enumerated()), id: \.element.id) { index, e in
+                if index > 0 {
+                    Rectangle().fill(.white.opacity(0.1)).frame(height: 0.5).padding(.horizontal, 18)
+                }
+                DebtEntryRow(entry: e, after: after[e.id] ?? 0) { openAttachment(e) }
+                    .contentShape(Rectangle())
+                    .onTapGesture { draft = EntryDraft(gave: e.gave, entry: e) }
+                    .contextMenu {
+                        Button { draft = EntryDraft(gave: e.gave, entry: e) } label: {
+                            Label("Изменить", systemImage: "pencil")
+                        }
+                        Button(role: .destructive) {
+                            withAnimation {
+                                ctx.delete(e)
+                                try? ctx.save()
+                                Reminders.refresh(ctx)
+                            }
+                        } label: { Label("Удалить запись", systemImage: "trash") }
+                    }
+            }
+        }
     }
 
     /// Открывает фото или PDF через системный просмотр
@@ -518,25 +428,11 @@ struct DebtEntryRow: View {
     let onAttachment: () -> Void
 
     var body: some View {
-        let color = entry.gave ? gaveColor : tookColor
-        let details = [
-            entry.note,
-            entry.dueDate.map { "вернуть до \($0.dayMonthShort)" } ?? "",
-            after == 0 ? "в расчёте" : (entry.isReturn ? "осталось " : "стало ") + abs(after).rubWhole
-        ].filter { !$0.isEmpty }.joined(separator: ", ")
-
         HStack(spacing: 12) {
-            ZStack {
-                Circle().fill(color.opacity(0.2))
-                Image(systemName: entry.gave ? "arrow.up.right" : "arrow.down.left")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(color)
-            }
-            .frame(width: 38, height: 38)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.title).font(.subheadline.weight(.semibold))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.title).font(.body.weight(.medium))
                 Text(details)
-                    .font(.caption)
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
@@ -559,17 +455,34 @@ struct DebtEntryRow: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Открыть чек")
             }
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(entry.amount.rub)
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(color)
-                    .monospacedDigit()
-                Text(entry.date.dayMonthShort).font(.caption2).foregroundStyle(.secondary)
-            }
-            .fixedSize()
+            Text(entry.amount.rub)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(entry.gave ? gaveColor : tookColor)
+                .monospacedDigit()
+                .fixedSize()
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 18)
         .padding(.vertical, 10)
+    }
+
+    /// Дата, за что и сколько осталось после возврата
+    private var details: String {
+        let thisYear = Calendar.current.isDate(entry.date, equalTo: .now, toGranularity: .year)
+        let day = entry.date.dayMonth + (thisYear ? "" : " \(Calendar.current.component(.year, from: entry.date))")
+        let closed = entry.isReturn && abs(after) < 0.5
+        let rest: String
+        if !entry.isReturn {
+            rest = ""
+        } else if closed {
+            rest = "долг закрыт"
+        } else if entry.gave == (after > 0) {
+            // Вернули больше, чем было: долг теперь в другую сторону
+            rest = (after > 0 ? "теперь должны тебе " : "теперь ты должен ") + abs(after).rub
+        } else {
+            rest = "осталось " + abs(after).rub
+        }
+        let note = closed && entry.note == "долг закрыт" ? "" : entry.note
+        return [day, note, rest].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
 
@@ -628,6 +541,13 @@ struct DebtEntryEditor: View {
         return abs(b) < 0.5 ? 0 : b
     }
 
+    private var directionChosen: Bool { fixedPerson != nil && entry == nil }
+
+    private var title: String {
+        if entry != nil { return "Запись" }
+        return directionChosen ? DebtEntry.actionTitle(gave: gave, balance: before) : "Новая запись"
+    }
+
     private var isReturn: Bool { DebtEntry.isReturn(gave: gave, balanceBefore: before) }
 
     /// Весь остаток долга, если запись его возвращает
@@ -641,15 +561,18 @@ struct DebtEntryEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    HStack(spacing: 10) {
-                        directionButton(true, "Дать", "деньги уходят от тебя", "arrow.up.right", gaveColor)
-                        directionButton(false, "Взять", "деньги приходят к тебе", "arrow.down.left", tookColor)
+                // С экрана человека направление уже выбрано кнопкой
+                if !directionChosen {
+                    Section {
+                        HStack(spacing: 10) {
+                            directionButton(true, "Дать", "деньги уходят от тебя", "arrow.up.right", gaveColor)
+                            directionButton(false, "Взять", "деньги приходят к тебе", "arrow.down.left", tookColor)
+                        }
+                        .padding(.vertical, 2)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 1, bottom: 0, trailing: 1))
                     }
-                    .padding(.vertical, 2)
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 1, bottom: 0, trailing: 1))
                 }
 
                 Section {
@@ -763,7 +686,7 @@ struct DebtEntryEditor: View {
             }
             .scrollContentBackground(.hidden)
             .background(AppBackground())
-            .navigationTitle(entry == nil ? "Новая запись" : "Запись")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

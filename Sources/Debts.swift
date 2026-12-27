@@ -54,11 +54,18 @@ final class DebtEntry {
 
     var title: String {
         switch (gave, isReturn) {
-        case (true, false): "Ты дал в долг"
-        case (true, true): "Ты вернул долг"
-        case (false, false): "Ты взял в долг"
+        case (true, false): "Ты дал"
+        case (true, true): "Ты вернул"
+        case (false, false): "Ты взял"
         case (false, true): "Тебе вернули"
         }
+    }
+
+    /// Название действия с учётом того, кто сейчас кому должен
+    static func actionTitle(gave: Bool, balance b: Double) -> String {
+        if isReturn(gave: gave, balanceBefore: b) { return gave ? "Я вернул" : "Мне вернули" }
+        if b == 0 { return gave ? "Дать в долг" : "Взять в долг" }
+        return gave ? "Дать ещё" : "Взять ещё"
     }
 
     /// Возврат, если запись уменьшает существующий долг
