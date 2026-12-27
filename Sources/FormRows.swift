@@ -53,6 +53,8 @@ struct MenuRow<Value: Hashable>: View {
 struct DateRow: View {
     let title: String
     @Binding var date: Date
+    /// Последний день, который можно выбрать; nil — без ограничения
+    var until: Date? = nil
     @State private var open = false
 
     var body: some View {
@@ -62,7 +64,7 @@ struct DateRow: View {
         } label: { ValueRow(title: title, value: date.dayNear) }
             .buttonStyle(.plain)
             .sheet(isPresented: $open) {
-                CalendarSheet(title: title, selected: date, shown: date) { day in
+                CalendarSheet(title: title, selected: date, shown: date, until: until) { day in
                     if let day { date = day }
                 }
             }
@@ -107,6 +109,7 @@ private struct CalendarSheet: View {
     let selected: Date?
     let shown: Date
     var from: Date? = nil
+    var until: Date? = nil
     var emptyTitle: String? = nil
     let onPick: (Date?) -> Void
 
@@ -133,7 +136,7 @@ private struct CalendarSheet: View {
             }
             .frame(height: 44)
             .padding(.horizontal, 8)
-            DayCalendar(selected: selected, shown: shown, from: from) { day in
+            DayCalendar(selected: selected, shown: shown, from: from, until: until) { day in
                 onPick(day)
                 dismiss()
             }
@@ -152,6 +155,7 @@ private struct DayCalendar: UIViewRepresentable {
     let selected: Date?
     let shown: Date
     let from: Date?
+    let until: Date?
     let onPick: (Date) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(selected: selected, shown: shown, onPick: onPick) }
@@ -162,9 +166,10 @@ private struct DayCalendar: UIViewRepresentable {
         view.calendar = cal
         view.locale = Locale(identifier: "ru_RU")
         view.tintColor = UIColor(accentBlue)
-        if let from {
-            let start = cal.startOfDay(for: from)
-            view.availableDateRange = DateInterval(start: start, end: cal.date(byAdding: .year, value: 60, to: start) ?? .distantFuture)
+        if from != nil || until != nil {
+            let start = cal.startOfDay(for: from ?? shown.addingMonths(-60 * 12))
+            let end = until ?? cal.date(byAdding: .year, value: 60, to: start) ?? .distantFuture
+            view.availableDateRange = DateInterval(start: start, end: max(start, end))
         }
         let selection = UICalendarSelectionSingleDate(delegate: context.coordinator)
         selection.selectedDate = selected.map { cal.dateComponents([.calendar, .era, .year, .month, .day], from: $0) }
@@ -232,5 +237,97 @@ struct NumberRow: View {
             let g = groupedAmount(new)
             if g != new { text = g }
         }
+    }
+}
+
+/// Число месяца: нажал на число в сетке — выбрал, окно закрылось
+struct DayOfMonthRow: View {
+    let title: String
+    @Binding var day: Int
+    @State private var open = false
+
+    var body: some View {
+        Button {
+            hideKeyboard()
+            open = true
+        } label: { ValueRow(title: title, value: "\(day)-е") }
+            .buttonStyle(.plain)
+            .sheet(isPresented: $open) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(title)
+                        .font(.title3.weight(.semibold))
+                        .padding(.horizontal, 8)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
+                        ForEach(1...31, id: \.self) { d in cell(d) }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 28)
+                .presentationDetents([.height(360)])
+                .presentationDragIndicator(.visible)
+            }
+    }
+
+    private func cell(_ d: Int) -> some View {
+        let on = d == day
+        return Button {
+            day = d
+            open = false
+        } label: {
+            Text("\(d)")
+                .font(.body.weight(on ? .bold : .medium))
+                .monospacedDigit()
+                .foregroundStyle(on ? AppTheme.current.onAccent : .white)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(on ? accentBlue : .clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(d)-е число")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Ссылка в строке: вставил длинную — видно только название сайта. Не ссылка — текст красный
+struct LinkRow: View {
+    let title: String
+    @Binding var text: String
+    @FocusState private var focused: Bool
+
+    private var host: String? {
+        guard !focused, let host = shopURL(text)?.host() else { return nil }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+
+    private var broken: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && shopURL(text) == nil
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(title)
+            TextField("Вставить", text: $text)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .multilineTextAlignment(.trailing)
+                .foregroundStyle(broken && !focused ? moneyOut : .white)
+                .focused($focused)
+                .opacity(host == nil ? 1 : 0)
+                .overlay(alignment: .trailing) {
+                    if let host {
+                        Text(host)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .accessibilityLabel(title)
+        }
+        .frame(minHeight: 32)
+        .contentShape(Rectangle())
+        .onTapGesture { focused = true }
     }
 }

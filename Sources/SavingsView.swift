@@ -516,39 +516,27 @@ private struct DepositEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    if let goal {
-                        HStack(spacing: 12) {
-                            GoalPhoto(goal: goal, size: 34)
-                            Text(goal.title).font(.body.weight(.medium)).lineLimit(1)
-                        }
-                    }
-                    DatePicker("Дата", selection: $date, in: ...Date.now, displayedComponents: .date)
+                    if let goal { goalRow(goal) }
                 } header: {
-                    AmountField(text: $amount, color: draft.withdraw ? moneyOut : tookColor).amountHeader()
-                } footer: {
-                    if let goal {
-                        Text(after < -0.5 ? "Накоплено только \(max(0, before).rubWhole)"
-                             : "Будет \(max(0, after).rubWhole)" + (goal.isJar ? "" : " из \(goal.target.rubWhole)"))
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                            .animation(.snappy, value: after)
-                    }
+                    AmountField(text: $amount, color: draft.withdraw ? moneyOut : tookColor,
+                                autofocus: draft.entry == nil)
+                        .amountHeader()
                 }
                 .glassRows()
 
-                if !draft.withdraw && draft.entry?.isInitial != true {
-                    Section {
-                        Toggle("Сверх плана", isOn: $isExtra)
+                Section {
+                    DateRow(title: "Дата", date: $date, until: .now)
+                    if !draft.withdraw && draft.entry?.isInitial != true {
+                        MenuRow(title: "Взнос", selection: $isExtra,
+                                options: [(value: false, title: "По плану"), (value: true, title: "Сверх плана")])
                             .onChange(of: isExtra) { _, extra in
                                 // Сумма по плану к подарку не относится
-                                if extra && amount == suggested { amount = "" }
+                                if extra && amount == groupedAmount(suggested) { amount = "" }
                                 else if !extra && amount.isEmpty { amount = suggested }
                             }
-                    } footer: {
-                        Text("Подарок, премия или возврат. Сумма, которую нужно отложить с дохода, не уменьшится")
                     }
-                    .glassRows()
                 }
+                .glassRows()
 
                 if let entry = draft.entry {
                     Section {
@@ -563,6 +551,8 @@ private struct DepositEditor: View {
                     .glassRows()
                 }
             }
+            .listSectionSpacing(14)
+            .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(AppBackground())
             .navigationTitle(draft.entry != nil ? "Запись" : draft.withdraw ? "Снять" : "Отложить")
@@ -581,6 +571,39 @@ private struct DepositEditor: View {
             }
         }
         .tint(AppTheme.current.accent)
+    }
+
+    /// Сколько будет в цели после этой записи
+    private func goalRow(_ goal: Goal) -> some View {
+        let short = after < -0.5
+        let have = max(0, after)
+        let text: String = short ? "Есть только \(max(0, before).rubWhole)" : goal.isJar ? have.rubWhole : have.rubWholeNumber
+        return VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                GoalPhoto(goal: goal, size: 38)
+                Text(goal.title).font(.body.weight(.medium)).lineLimit(1)
+                Spacer(minLength: 8)
+                HStack(spacing: 4) {
+                    Text(text)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(short ? moneyOut : .white)
+                        .contentTransition(.numericText())
+                    if !goal.isJar && !short {
+                        Text("из \(goal.target.rubWhole)").foregroundStyle(.secondary)
+                    }
+                }
+                .font(.subheadline)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .layoutPriority(1)
+            }
+            if !goal.isJar {
+                GoalBar(ratio: goal.target > 0 ? min(1, max(0, after) / goal.target) : 0)
+            }
+        }
+        .padding(.vertical, 4)
+        .animation(.snappy, value: after)
     }
 
     private func save() {
@@ -613,8 +636,8 @@ struct GoalEditor: View {
     @State private var link: String
     @State private var initial = ""
     @State private var priority: GoalPriority
-    @State private var hasDeadline: Bool
-    @State private var deadline: Date
+    /// Нужно к этому дню; nil — не важно
+    @State private var deadline: Date?
     @State private var photo: Data?
     @State private var photoItem: PhotosPickerItem?
     @State private var book: SavingsBook?
@@ -627,101 +650,90 @@ struct GoalEditor: View {
         _target = State(initialValue: goal.flatMap { $0.isJar ? nil : amountText($0.target) } ?? "")
         _link = State(initialValue: goal?.link ?? "")
         _priority = State(initialValue: goal?.priority ?? .normal)
-        _hasDeadline = State(initialValue: goal?.deadline != nil)
-        _deadline = State(initialValue: goal?.deadline ?? Date.now.addingMonths(6))
+        _deadline = State(initialValue: goal?.deadline)
         _photo = State(initialValue: goal?.photo)
         _draftID = State(initialValue: goal?.id ?? UUID())
     }
 
     private var name: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var linkText: String { link.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var linkBroken: Bool { !linkText.isEmpty && shopURL(linkText) == nil }
+    private var linkBroken: Bool { !isJar && !linkText.isEmpty && shopURL(linkText) == nil }
     private var canSave: Bool { !name.isEmpty && (isJar || parseAmount(target) != nil) && !linkBroken }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    photoBlock
-                        .listRowInsets(EdgeInsets())
-                }
-                .glassRows()
-
-                Section {
-                    TextField(isJar ? "Название, например подушка" : "Название, например телевизор", text: $title)
-                        .font(.body.weight(.medium))
-                    if !isJar {
-                        TextField("Ссылка на покупку", text: $link)
-                            .keyboardType(.URL)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
+                    HStack(spacing: 12) {
+                        if photo == nil {
+                            PhotosPicker(selection: $photoItem, matching: .images) {
+                                Image(systemName: "camera.fill")
+                                    .font(.body)
+                                    .foregroundStyle(accentBlue)
+                                    .frame(width: 38, height: 38)
+                                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                        .fill(accentBlue.opacity(0.18)))
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Добавить фото")
+                        }
+                        TextField("Название", text: $title)
+                            .font(.body.weight(.medium))
+                            .frame(minHeight: 38)
                     }
                 } header: {
-                    VStack(spacing: 12) {
+                    VStack(spacing: 14) {
                         ThemeSegmented(selection: $isJar,
                                        options: [(value: false, title: "Покупка"), (value: true, title: "Копилка")])
+                        photoBlock
                         // Крупное поле остаётся на месте в обоих режимах, меняется только его смысл
                         if !isJar || goal == nil {
                             AmountField(title: isJar ? "Уже накоплено" : "Сколько стоит",
-                                        text: isJar ? $initial : $target)
-                                .transition(.opacity)
-                        }
-                        if !isJar, goal == nil {
-                            SmallAmountField(title: "Уже накоплено", text: $initial, unit: "₽")
+                                        text: isJar ? $initial : $target, autofocus: goal == nil)
                                 .transition(.opacity)
                         }
                     }
                     .amountHeader()
-                } footer: {
-                    if linkBroken { Text("Не похоже на ссылку").foregroundStyle(moneyOut) }
                 }
                 .glassRows()
 
                 Section {
                     if !isJar {
-                        Toggle("Нужно к дате", isOn: $hasDeadline.animation(.snappy))
-                        if hasDeadline {
-                            DatePicker("Дата", selection: $deadline, in: Date.now..., displayedComponents: .date)
+                        OptionalDateRow(title: "К дате", emptyTitle: "Не важно", date: $deadline,
+                                        from: min(.now, deadline ?? .now), suggested: Date.now.addingMonths(6))
+                    }
+                    MenuRow(title: "Приоритет", selection: $priority,
+                            options: GoalPriority.allCases.map { (value: $0, title: $0.title) })
+                    if !isJar {
+                        if goal == nil {
+                            NumberRow(title: "Уже накоплено", text: $initial, unit: "₽")
                         }
+                        LinkRow(title: "Ссылка", text: $link)
                     }
-                } header: {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Приоритет").font(.headline).foregroundStyle(.primary).padding(.horizontal, 4)
-                        ThemeSegmented(selection: $priority,
-                                       options: GoalPriority.allCases.map { (value: $0, title: $0.title) })
-                    }
-                    .amountHeader()
-                } footer: {
-                    Text(isJar ? "Выше покупок — копилке 70% денег, наравне — половина, ниже — что останется"
-                               : "Деньги сначала идут на цели с высоким приоритетом")
                 }
                 .glassRows()
 
-                if let book, let month = book.month {
+                if let book, let finish = finishDate(book) {
+                    let late = isLate(finish)
                     Section {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Можно откладывать").font(.subheadline).foregroundStyle(.secondary)
-                            Text("\(month.saving.rubWhole) в месяц")
-                                .font(.title2.weight(.bold))
-                                .monospacedDigit()
-                            Text("Доходы \(month.income.rubWhole) − платежи \(month.payments.rubWhole) − траты \(month.spending.rubWhole). Часть остатка оставляю про запас.")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            if let text = outcome(book) {
-                                Text(text)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(isLate(book) ? moneyOut : accentBlue)
-                                    .contentTransition(.numericText())
-                                    .padding(.top, 4)
-                            }
+                        HStack {
+                            Text("Накопишь")
+                            Spacer(minLength: 12)
+                            Text(finish.inMonth)
+                                .fontWeight(.semibold)
+                                .foregroundStyle(late ? moneyOut : accentBlue)
+                                .contentTransition(.numericText())
                         }
-                        .padding(.vertical, 6)
-                        .animation(.snappy, value: outcome(book))
+                        .frame(minHeight: 32)
+                        .animation(.snappy, value: finish)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityHint(late ? "Позже нужной даты" : "")
                     }
                     .glassRows()
                 }
             }
+            .listSectionSpacing(14)
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .background(AppBackground())
@@ -753,44 +765,36 @@ struct GoalEditor: View {
         }
     }
 
+    /// Фото того же размера, что и внутри цели; пока его нет, места не занимает
     @ViewBuilder
     private var photoBlock: some View {
         if let photo, let img = UIImage(data: photo) {
             WidePhoto(image: img)
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .overlay(alignment: .bottomTrailing) {
                     HStack(spacing: 8) {
-                        PhotosPicker(selection: $photoItem, matching: .images) { photoLabel("Сменить фото", "camera") }
+                        PhotosPicker(selection: $photoItem, matching: .images) { photoButton("camera.fill") }
+                            .accessibilityLabel("Сменить фото")
                         Button {
                             withAnimation(.snappy) { self.photo = nil }
                             photoItem = nil
-                        } label: { photoLabel(nil, "trash") }
+                        } label: { photoButton("trash.fill") }
                             .accessibilityLabel("Убрать фото")
                     }
-                    .buttonStyle(.borderless)
-                    .padding(12)
+                    .buttonStyle(.plain)
+                    .padding(10)
                 }
-        } else {
-            PhotosPicker(selection: $photoItem, matching: .images) {
-                Label("Добавить фото", systemImage: "photo.on.rectangle")
-                    .font(.body.weight(.medium))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 96)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
+                .transition(.opacity)
         }
     }
 
-    private func photoLabel(_ text: String?, _ symbol: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol)
-            if let text { Text(text) }
-        }
-        .font(.subheadline.weight(.semibold))
-        .foregroundStyle(.white)
-        .padding(.horizontal, 14)
-        .frame(height: 44)
-        .background(Capsule().fill(.black.opacity(0.65)))
+    private func photoButton(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(width: 44, height: 44)
+            .background(Circle().fill(.black.opacity(0.62)))
+            .contentShape(Circle())
     }
 
     private func finishDate(_ book: SavingsBook) -> Date? {
@@ -801,14 +805,9 @@ struct GoalEditor: View {
                             created: goal?.createdAt ?? .now)?.finish
     }
 
-    private func isLate(_ book: SavingsBook) -> Bool {
-        guard hasDeadline, let finish = finishDate(book) else { return false }
+    private func isLate(_ finish: Date) -> Bool {
+        guard let deadline else { return false }
         return finish > Calendar.current.startOfDay(for: deadline)
-    }
-
-    private func outcome(_ book: SavingsBook) -> String? {
-        guard let finish = finishDate(book) else { return nil }
-        return isLate(book) ? "Накопишь только \(finish.inMonth)" : "Накопишь \(finish.inMonth)"
     }
 
     private func save() {
@@ -818,7 +817,7 @@ struct GoalEditor: View {
             g.target = isJar ? 0 : parseAmount(target) ?? 0
             g.link = isJar ? "" : linkText
             g.priorityRaw = priority.rawValue
-            g.deadline = !isJar && hasDeadline ? deadline.noon : nil
+            g.deadline = isJar ? nil : deadline?.noon
             g.photo = photo
             if goal == nil {
                 ctx.insert(g)
