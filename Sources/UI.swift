@@ -431,7 +431,10 @@ struct AmountField: View {
     var title: String = "Сумма"
     @Binding var text: String
     var color: Color = .white
+    /// Сразу открыть клавиатуру, если сумма ещё не введена
+    var autofocus = false
     @FocusState private var focused: Bool
+    @State private var didAutofocus = false
 
     private let numberFont = Font.system(size: 34, weight: .bold)
     private let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -477,6 +480,13 @@ struct AmountField: View {
         .overlay(shape.strokeBorder(focused ? accentBlue : .clear, lineWidth: 1.5))
         .animation(.snappy(duration: 0.2), value: focused)
         .onAppear { text = groupedAmount(text) }
+        .task {
+            guard autofocus, !didAutofocus, text.isEmpty else { return }
+            didAutofocus = true
+            // Поле внутри Form принимает фокус только после того, как окно начало открываться
+            try? await Task.sleep(for: .milliseconds(100))
+            focused = true
+        }
         .onChange(of: text) { _, new in
             let g = groupedAmount(new)
             if g != new { text = g }

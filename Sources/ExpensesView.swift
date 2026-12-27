@@ -238,7 +238,7 @@ struct ExpenseEditor: View {
                             .font(.body.weight(.medium))
                     }
                 } header: {
-                    AmountField(text: $amount, color: moneyOut).amountHeader()
+                    AmountField(text: $amount, color: moneyOut, autofocus: expense == nil).amountHeader()
                 }
                 .glassRows()
 
@@ -267,6 +267,7 @@ struct ExpenseEditor: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.interactively)
             .background(AppBackground())
             .navigationTitle(expense == nil ? "Новый расход" : "Расход")
             .navigationBarTitleDisplayMode(.inline)
