@@ -98,6 +98,16 @@ extension Date {
             ? dayMonth : dayMonth + " \(cal.component(.year, from: self))"
     }
 
+    /// "Сегодня", "Вчера", "Завтра" или дата
+    var dayNear: String {
+        switch daysFromToday {
+        case 0: "Сегодня"
+        case -1: "Вчера"
+        case 1: "Завтра"
+        default: dayMonthSmart
+        }
+    }
+
     /// "25 дек"
     var dayMonthShort: String {
         let f = DateFormatter()

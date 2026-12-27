@@ -219,6 +219,11 @@ struct ExpenseEditor: View {
     @State private var category: ExpenseCategory
     @State private var date: Date
     @State private var note: String
+    /// Категория выбрана вручную (или в виджете): по комментарию больше не подбираем
+    @State private var categoryByHand: Bool
+    @State private var frequent: [ExpenseCategory] = []
+    @State private var showAll = false
+    @State private var confirmDelete = false
 
     init(expense: Expense?, category: ExpenseCategory? = nil) {
         self.expense = expense
@@ -226,51 +231,64 @@ struct ExpenseEditor: View {
         _category = State(initialValue: expense?.category ?? category ?? .groceries)
         _date = State(initialValue: expense?.date ?? .now)
         _note = State(initialValue: expense?.note ?? "")
+        _categoryByHand = State(initialValue: expense != nil || category != nil)
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    HStack(spacing: 12) {
-                        SymbolTile(symbol: category.symbol, color: category.color, size: 34)
-                        TextField("Комментарий (необязательно)", text: $note)
-                            .font(.body.weight(.medium))
-                    }
+                    categoryGrid
                 } header: {
                     AmountField(text: $amount, color: moneyOut, autofocus: expense == nil).amountHeader()
                 }
                 .glassRows()
 
-                Section("Категория") {
-                    PickerGrid(items: ExpenseCategory.allCases,
-                               isSelected: { $0 == category },
-                               label: { $0.title },
-                               tile: { SymbolTile(symbol: $0.symbol, color: $0.color, size: 44) },
-                               onPick: { c in withAnimation(.snappy) { category = c } })
+                Section {
+                    TextField("Комментарий", text: $note)
+                        .font(.body.weight(.medium))
+                        .frame(minHeight: 32)
                 }
                 .glassRows()
 
                 Section {
-                    DatePicker("Дата", selection: $date, displayedComponents: [.date, .hourAndMinute])
+                    DateRow(title: "Дата", date: $date)
                 }
                 .glassRows()
 
                 if let expense {
                     Section {
-                        Button("Удалить расход", role: .destructive) {
-                            ctx.delete(expense)
-                            dismiss()
-                        }
+                        Button("Удалить расход", role: .destructive) { confirmDelete = true }
+                            .confirmationDialog("Удалить расход?", isPresented: $confirmDelete) {
+                                Button("Удалить", role: .destructive) {
+                                    ctx.delete(expense)
+                                    dismiss()
+                                }
+                            }
                     }
                     .glassRows()
                 }
             }
+            .listSectionSpacing(14)
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .background(AppBackground())
             .navigationTitle(expense == nil ? "Новый расход" : "Расход")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                if frequent.isEmpty { frequent = loadFrequent() }
+            }
+            .onChange(of: note) { _, new in
+                guard !categoryByHand, let raw = IconGuess.expense(for: new),
+                      let guess = ExpenseCategory(rawValue: raw), guess != category else { return }
+                withAnimation(.snappy) { select(guess) }
+            }
+            .sheet(isPresented: $showAll) {
+                ExpenseCategoryPicker(selected: category) { c in
+                    categoryByHand = true
+                    withAnimation(.snappy) { select(c) }
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button { dismiss() } label: { Image(systemName: "xmark") }
@@ -286,6 +304,53 @@ struct ExpenseEditor: View {
         }
     }
 
+    /// Девять частых категорий и «Все»: помещаются над клавиатурой
+    private var categoryGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 5), spacing: 10) {
+            ForEach(frequent) { c in
+                Button {
+                    categoryByHand = true
+                    withAnimation(.snappy) { category = c }
+                } label: {
+                    SelectableTile(selected: c == category, label: c.title) {
+                        SymbolTile(symbol: c.symbol, color: c.color, size: 44)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(c == category ? .isSelected : [])
+            }
+            Button {
+                hideKeyboard()
+                showAll = true
+            } label: {
+                SelectableTile(selected: false, label: "Все") {
+                    SymbolTile(symbol: "ellipsis", color: .white, size: 44)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Все категории")
+        }
+        .padding(.vertical, 4)
+        .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+    }
+
+    /// Плитки не меняются местами: редкая категория встаёт на последнее место
+    private func select(_ c: ExpenseCategory) {
+        category = c
+        if !frequent.contains(c), !frequent.isEmpty { frequent[frequent.count - 1] = c }
+    }
+
+    /// Чем чаще категория встречалась за последние три месяца, тем раньше она в наборе
+    private func loadFrequent() -> [ExpenseCategory] {
+        let start = Date.now.addingMonths(-3)
+        let recent = (try? ctx.fetch(FetchDescriptor<Expense>(predicate: #Predicate { $0.date >= start },
+                                                              sortBy: [SortDescriptor(\.date, order: .reverse)]))) ?? []
+        return IconGuess.frequent(recent.map(\.category),
+                                  fallback: [.groceries, .cafe, .transport, .taxi, .marketplace, .pharmacy,
+                                             .clothes, .home, .fun],
+                                  must: category, count: 9)
+    }
+
     private func save() {
         guard let value = parseAmount(amount) else { return }
         let text = note.trimmingCharacters(in: .whitespaces)
@@ -298,5 +363,40 @@ struct ExpenseEditor: View {
             ctx.insert(Expense(amount: value, date: date, category: category, note: text))
         }
         dismiss()
+    }
+}
+
+/// Все категории расходов. Нажал — выбрал, окно закрылось
+private struct ExpenseCategoryPicker: View {
+    @Environment(\.dismiss) private var dismiss
+    let selected: ExpenseCategory
+    let onPick: (ExpenseCategory) -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                PickerGrid(items: ExpenseCategory.allCases,
+                           isSelected: { $0 == selected },
+                           label: { $0.title },
+                           tile: { SymbolTile(symbol: $0.symbol, color: $0.color, size: 44) },
+                           onPick: { c in
+                               onPick(c)
+                               dismiss()
+                           })
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 24)
+            }
+            .scrollIndicators(.hidden)
+            .background(AppBackground())
+            .navigationTitle("Категория")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel("Закрыть")
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

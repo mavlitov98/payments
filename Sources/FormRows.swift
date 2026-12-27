@@ -59,7 +59,7 @@ struct DateRow: View {
         Button {
             hideKeyboard()
             open = true
-        } label: { ValueRow(title: title, value: date.dayMonthSmart) }
+        } label: { ValueRow(title: title, value: date.dayNear) }
             .buttonStyle(.plain)
             .sheet(isPresented: $open) {
                 CalendarSheet(title: title, selected: date, shown: date) { day in
