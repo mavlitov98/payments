@@ -93,15 +93,10 @@ struct IncomesEditor: View {
 
     private func row(_ income: Income) -> some View {
         HStack(spacing: 12) {
-            SymbolTile(symbol: "banknote.fill", color: Tint.green, size: 42)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(income.name.isEmpty ? "Доход" : income.name)
-                    .font(.body.weight(.medium))
-                    .lineLimit(1)
-                Text(income.onceDate?.dayMonthSmart ?? "\(income.day)-го числа")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
+            IncomeDayTile(income: income)
+            Text(income.name.isEmpty ? "Доход" : income.name)
+                .font(.body.weight(.medium))
+                .lineLimit(1)
             Spacer(minLength: 8)
             Text(income.amount.rub)
                 .font(.body.weight(.semibold))
@@ -111,6 +106,42 @@ struct IncomesEditor: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 11)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(income.name), \(income.onceDate?.dayMonth ?? "\(income.day)-го числа"), \(income.amount.rub)")
+    }
+}
+
+/// Когда приходят деньги: число месяца, у разового дохода ещё и месяц
+private struct IncomeDayTile: View {
+    let income: Income
+    private let size: CGFloat = 42
+
+    /// «янв»; у дохода старше года — год, чтобы не спутать с нынешним
+    private func caption(_ date: Date) -> String {
+        if date < Date.now.addingMonths(-11) { return String(Calendar.current.component(.year, from: date)) }
+        return String(date.dayMonthShort.split(separator: " ").last ?? "").replacingOccurrences(of: ".", with: "")
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let date = income.onceDate {
+                Text("\(Calendar.current.component(.day, from: date))")
+                    .font(.system(size: 16, weight: .bold))
+                Text(caption(date))
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(tookColor)
+            } else {
+                Text("\(income.day)")
+                    .font(.system(size: 18, weight: .bold))
+            }
+        }
+        .monospacedDigit()
+        .foregroundStyle(.white)
+        .frame(width: size, height: size)
+        .background {
+            GlassTileBackground(shape: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous),
+                                color: Tint.green, size: size)
+        }
     }
 }
 
