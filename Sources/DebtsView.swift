@@ -630,6 +630,9 @@ struct DebtEntryEditor: View {
 
     private var isReturn: Bool { DebtEntry.isReturn(gave: gave, balanceBefore: before) }
 
+    /// Весь остаток долга, если запись его возвращает
+    private var fullDebt: Double? { isReturn ? (abs(before) * 100).rounded() / 100 : nil }
+
     private var canSave: Bool {
         parseAmount(amount) != nil
             && (fixedPerson != nil || personID != nil || !newName.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -687,7 +690,9 @@ struct DebtEntryEditor: View {
                     TextField("За что (необязательно)", text: $note)
                     DatePicker("Дата", selection: $date, displayedComponents: .date)
                 } header: {
-                    AmountField(text: $amount, color: color).amountHeader()
+                    AmountField(text: $amount, color: color)
+                        .overlay(alignment: .trailing) { fullDebtButton }
+                        .amountHeader()
                 }
                 .glassRows()
 
@@ -804,6 +809,33 @@ struct DebtEntryEditor: View {
                 }
             }
         }
+    }
+
+    /// Подставляет весь долг. Лежит поверх поля суммы, поэтому высота формы не меняется;
+    /// когда сумма уже введена целиком, кнопка не нужна
+    private var fullDebtButton: some View {
+        ZStack {
+            if let fullDebt, parseAmount(amount) != fullDebt {
+                Button { amount = amountText(fullDebt) } label: {
+                    VStack(spacing: 1) {
+                        Text("Весь долг").font(.caption2.weight(.medium)).opacity(0.8)
+                        Text(fullDebt.rub).font(.subheadline.weight(.bold)).monospacedDigit()
+                    }
+                    .lineLimit(1)
+                    .foregroundStyle(color)
+                    .padding(.horizontal, 14)
+                    .frame(height: 46)
+                    .background(Capsule().fill(color.opacity(0.16)))
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Подставить весь долг, \(fullDebt.rub)")
+                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            }
+        }
+        .padding(.trailing, 14)
+        .animation(.snappy(duration: 0.25), value: amount)
+        .animation(.snappy(duration: 0.25), value: fullDebt)
     }
 
     private func directionButton(_ value: Bool, _ title: String, _ hint: String,
