@@ -80,7 +80,10 @@ struct PaymentEditor: View {
             Form {
                 Section {
                     HStack(spacing: 12) {
-                        Button { pickIcon = true } label: {
+                        Button {
+                            hideKeyboard()
+                            pickIcon = true
+                        } label: {
                             PaymentIcon(icon: icon, image: image, size: 38)
                                 .contentShape(Rectangle())
                         }
@@ -99,7 +102,7 @@ struct PaymentEditor: View {
                     MenuRow(title: "Повтор", selection: $repeats.animation(.snappy),
                             options: [(.once, "Не повторять"), (.monthly, "Каждый месяц"), (.yearly, "Каждый год")])
                     if repeats == .monthly {
-                        OptionalDateRow(title: "До какого числа", emptyTitle: "Бессрочно", date: $endDate,
+                        OptionalDateRow(title: "Дата окончания", emptyTitle: "Бессрочно", date: $endDate,
                                         from: date, suggested: Self.yearAfter(date))
                     }
                     MenuRow(title: "Напомнить", selection: $remind, options: remindOptions)

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Строки форм «новая запись»: название слева, значение справа, без тоглов и подсказок.
 /// Общие для всех форм, чтобы платежи, траты, долги и цели выглядели одинаково.
@@ -48,75 +49,156 @@ struct MenuRow<Value: Hashable>: View {
     }
 }
 
-/// Дата: календарь открывается поверх формы, строки не сдвигаются
+/// Дата: нажал на день в календаре — выбрал, окно закрылось
 struct DateRow: View {
     let title: String
     @Binding var date: Date
     @State private var open = false
 
     var body: some View {
-        Button { open = true } label: { ValueRow(title: title, value: date.dayMonthSmart) }
+        Button {
+            hideKeyboard()
+            open = true
+        } label: { ValueRow(title: title, value: date.dayMonthSmart) }
             .buttonStyle(.plain)
-            .popover(isPresented: $open) {
-                DatePicker(title, selection: $date, displayedComponents: .date)
-                    .calendarPopover()
+            .sheet(isPresented: $open) {
+                CalendarSheet(title: title, selected: date, shown: date) { day in
+                    if let day { date = day }
+                }
             }
     }
 }
 
-/// Дата, которой может не быть: «Бессрочно» или выбранный день
+/// Дата, которой может не быть: выбранный день или, например, «Бессрочно»
 struct OptionalDateRow: View {
     let title: String
     let emptyTitle: String
     @Binding var date: Date?
     let from: Date
-    /// С какого дня открыть календарь, если дата ещё не выбрана
+    /// На каком месяце открыть календарь, если дата ещё не выбрана
     let suggested: Date
     @State private var open = false
-    @State private var picked = Date.now
 
     var body: some View {
         Button {
-            picked = max(date ?? suggested, from)
+            hideKeyboard()
             open = true
-        } label: {
-            ValueRow(title: title, value: date?.dayMonthSmart ?? emptyTitle)
-        }
-        .buttonStyle(.plain)
-        .popover(isPresented: $open) {
-            VStack(spacing: 0) {
-                DatePicker(title, selection: $picked, in: from..., displayedComponents: .date)
-                    .calendarPopover()
-                HStack {
-                    Button(emptyTitle) { choose(nil) }
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Выбрать") { choose(picked) }
-                        .fontWeight(.semibold)
-                        .foregroundStyle(accentBlue)
+        } label: { ValueRow(title: title, value: date?.dayMonthSmart ?? emptyTitle) }
+            .buttonStyle(.plain)
+            .sheet(isPresented: $open) {
+                CalendarSheet(title: title, selected: date, shown: date ?? suggested, from: from,
+                              emptyTitle: emptyTitle) { day in
+                    withAnimation(.snappy) { date = day }
                 }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 24)
-                .padding(.bottom, 20)
             }
-            .presentationCompactAdaptation(.popover)
-        }
-    }
-
-    private func choose(_ value: Date?) {
-        open = false
-        withAnimation(.snappy) { date = value }
     }
 }
 
-private extension View {
-    func calendarPopover() -> some View {
-        datePickerStyle(.graphical)
-            .labelsHidden()
-            .tint(accentBlue)
-            .frame(width: 320, height: 340)
-            .padding(12)
-            .presentationCompactAdaptation(.popover)
+/// Убирает клавиатуру: окна выбора открываются на свободном месте, а после них она не выскакивает снова
+@MainActor
+func hideKeyboard() {
+    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+}
+
+/// Календарь снизу экрана. Нажатие на день сразу выбирает его; вариант без даты — кнопка в заголовке
+private struct CalendarSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    let selected: Date?
+    let shown: Date
+    var from: Date? = nil
+    var emptyTitle: String? = nil
+    let onPick: (Date?) -> Void
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Text(title).font(.title3.weight(.semibold))
+                Spacer()
+                if let emptyTitle {
+                    Button {
+                        onPick(nil)
+                        dismiss()
+                    } label: {
+                        Text(emptyTitle)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(selected == nil ? AppTheme.current.onAccent : .white)
+                            .padding(.horizontal, 16)
+                            .frame(height: 40)
+                            .background(Capsule().fill(selected == nil ? accentBlue : .white.opacity(0.12)))
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(height: 44)
+            .padding(.horizontal, 8)
+            DayCalendar(selected: selected, shown: shown, from: from) { day in
+                onPick(day)
+                dismiss()
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 24)
+        .presentationDetents([.height(480)])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+/// Системный календарь. В отличие от DatePicker сообщает только о нажатии на день,
+/// поэтому листать месяцы и крутить год можно, не меняя выбранную дату
+private struct DayCalendar: UIViewRepresentable {
+    let selected: Date?
+    let shown: Date
+    let from: Date?
+    let onPick: (Date) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(selected: selected, shown: shown, onPick: onPick) }
+
+    func makeUIView(context: Context) -> UICalendarView {
+        let cal = Calendar.current
+        let view = UICalendarView()
+        view.calendar = cal
+        view.locale = Locale(identifier: "ru_RU")
+        view.tintColor = UIColor(accentBlue)
+        if let from {
+            let start = cal.startOfDay(for: from)
+            view.availableDateRange = DateInterval(start: start, end: cal.date(byAdding: .year, value: 60, to: start) ?? .distantFuture)
+        }
+        let selection = UICalendarSelectionSingleDate(delegate: context.coordinator)
+        selection.selectedDate = selected.map { cal.dateComponents([.calendar, .era, .year, .month, .day], from: $0) }
+        view.selectionBehavior = selection
+        view.visibleDateComponents = cal.dateComponents([.calendar, .era, .year, .month], from: max(shown, from ?? shown))
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        view.setContentHuggingPriority(.required, for: .vertical)
+        return view
+    }
+
+    func updateUIView(_ view: UICalendarView, context: Context) {}
+
+    final class Coordinator: NSObject, UICalendarSelectionSingleDateDelegate {
+        private let selected: Date?
+        private let shown: Date
+        private let onPick: (Date) -> Void
+
+        init(selected: Date?, shown: Date, onPick: @escaping (Date) -> Void) {
+            self.selected = selected
+            self.shown = shown
+            self.onPick = onPick
+        }
+
+        func dateSelection(_ selection: UICalendarSelectionSingleDate, didSelectDate comps: DateComponents?) {
+            let cal = Calendar.current
+            guard let comps, let day = cal.date(from: DateComponents(year: comps.year, month: comps.month, day: comps.day)) else {
+                // Нажали на уже выбранный день: оставляем его
+                if let selected { onPick(selected) }
+                return
+            }
+            // Время сохраняем: по нему упорядочены записи одного дня
+            let t = cal.dateComponents([.hour, .minute, .second], from: selected ?? shown)
+            onPick(cal.date(bySettingHour: t.hour ?? 12, minute: t.minute ?? 0, second: t.second ?? 0, of: day) ?? day)
+        }
     }
 }
 

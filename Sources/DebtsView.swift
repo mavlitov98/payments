@@ -707,7 +707,10 @@ struct DebtEntryEditor: View {
             if let person {
                 DebtAvatar(person: person, size: 38)
             } else {
-                Button { pickLook = true } label: {
+                Button {
+                    hideKeyboard()
+                    pickLook = true
+                } label: {
                     DebtAvatar(name: trimmedName.isEmpty ? "?" : trimmedName, icon: newIcon,
                                colorIndex: newColor, size: 38)
                         .contentShape(Circle())
