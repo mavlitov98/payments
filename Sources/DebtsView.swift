@@ -54,7 +54,7 @@ struct DebtsView: View {
                                      trailingFont: .title3.weight(.bold)) { personRows(iOwe, book) }
                     }
                     if !settled.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 0) {
                             Button {
                                 withAnimation(.snappy) { showSettled.toggle() }
                             } label: {
@@ -66,16 +66,17 @@ struct DebtsView: View {
                                         .foregroundStyle(.secondary)
                                         .rotationEffect(.degrees(showSettled ? 180 : 0))
                                 }
-                                .padding(.horizontal, 4)
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 50)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             if showSettled {
                                 VStack(spacing: 0) { personRows(settled, book) }
-                                    .padding(.vertical, 4)
-                                    .card(26)
+                                    .padding(.bottom, 4)
                             }
                         }
+                        .card(26)
                     }
                 }
                 .padding(.horizontal, 20)
@@ -843,10 +844,9 @@ private struct DebtPersonPicker: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 2) {
-                    if people.count > 10 {
-                        DebtSearchField(text: $search).padding(.bottom, 8)
-                    }
+                VStack(spacing: 10) {
+                    if people.count > 10 { DebtSearchField(text: $search) }
+                    VStack(spacing: 2) {
                     Button { create = true } label: {
                         row(name: "Новый", balance: 0, selected: false) {
                             Image(systemName: "plus")
@@ -865,8 +865,11 @@ private struct DebtPersonPicker: View {
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(p.id == selected ? .isSelected : [])
                     }
+                    }
+                    .padding(6)
+                    .card(26)
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 16)
                 .padding(.bottom, 24)
             }
             .scrollIndicators(.hidden)

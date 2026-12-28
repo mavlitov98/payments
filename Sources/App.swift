@@ -58,7 +58,8 @@ struct RootView: View {
     @State private var moneySection = MoneySection.expenses
     @State private var showSettings = false
     @State private var addDebt = false
-    @AppStorage(AppTheme.storageKey) private var themeRaw = AppTheme.scrooge.rawValue
+    @AppStorage(AppTheme.storageKey) private var themeID = ""
+    @AppStorage(AppTheme.revisionKey) private var themeRevision = 0
 
     var body: some View {
         TabView(selection: $tab) {
@@ -80,7 +81,7 @@ struct RootView: View {
             }
         }
         // Смена темы пересоздаёт вкладки, чтобы все экраны перекрасились
-        .id(themeRaw)
+        .id("\(themeID)-\(themeRevision)")
         .tint(AppTheme.current.accent)
         .environment(\.showAppSettings, { showSettings = true })
         .environment(\.addNew, { addNew(in: tab) })
@@ -105,7 +106,10 @@ struct RootView: View {
             DebtEntryEditor(person: nil, gave: debtGave, entry: nil)
                 .tint(AppTheme.current.accent)
         }
-        .sheet(isPresented: $showSettings) {
+        .sheet(isPresented: $showSettings, onDismiss: {
+            AppIconManager.paused = false
+            AppIconManager.apply(.current)
+        }) {
             SettingsView()
         }
         .task {
@@ -129,7 +133,7 @@ struct RootView: View {
                 AutoBackup.run(ctx)
             }
         }
-        .onChange(of: themeRaw) { _, _ in
+        .onChange(of: "\(themeID)-\(themeRevision)") { _, _ in
             AppIconManager.apply(.current)
             WidgetSync.update(ctx)
         }

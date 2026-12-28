@@ -37,7 +37,8 @@ struct SettingsView: View {
     @AppStorage(SavingsBook.shareKey) private var savingsShare = SavingsBook.defaultShare
     @AppStorage(Reminders.hourKey) private var hour = 10
     @AppStorage(Reminders.defaultRemindKey) private var defaultRemind = 1
-    @AppStorage(AppTheme.storageKey) private var themeRaw = AppTheme.scrooge.rawValue
+    @AppStorage(AppTheme.storageKey) private var themeID = ""
+    @AppStorage(AppTheme.revisionKey) private var themeRevision = 0
     @AppStorage(Backup.lastBackupKey) private var lastBackup: Double = 0
 
     @AppStorage(AutoBackup.folderKey) private var autoFolder: Data?
@@ -55,12 +56,16 @@ struct SettingsView: View {
     @State private var confirmRestore = false
     @State private var message: String?
 
-    private var theme: AppTheme { AppTheme(stored: themeRaw) }
+    private var theme: AppTheme {
+        // Читаем оба ключа, чтобы экран перекрасился и после правки своей темы
+        _ = (themeID, themeRevision)
+        return .current
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Деньги") {
+                Section {
                     NavigationLink {
                         IncomesEditor(embedded: true)
                     } label: {
@@ -80,6 +85,8 @@ struct SettingsView: View {
                         SettingsLabel(title: "Откладывать", symbol: "target", color: Tint.mint)
                     }
                     .onChange(of: savingsShare) { _, _ in Reminders.refresh(ctx) }
+                } header: {
+                    Text("Деньги").foregroundStyle(onBackground)
                 }
                 .glassRows()
 
@@ -112,17 +119,19 @@ struct SettingsView: View {
                                       value: notifStatus == .authorized ? "Включено" : "Не запрошено")
                     }
                 } header: {
-                    Text("Уведомления")
+                    Text("Уведомления").foregroundStyle(onBackground)
                 }
                 .glassRows()
 
-                Section("Оформление") {
+                Section {
                     NavigationLink {
                         AppearanceView()
                     } label: {
                         SettingsLabel(title: "Тема", symbol: "paintpalette.fill", color: Tint.violet,
                                       value: theme.title)
                     }
+                } header: {
+                    Text("Оформление").foregroundStyle(onBackground)
                 }
                 .glassRows()
 
@@ -151,10 +160,11 @@ struct SettingsView: View {
                                       color: Tint.teal)
                     }
                 } header: {
-                    Text("Данные")
+                    Text("Данные").foregroundStyle(onBackground)
                 } footer: {
                     if autoFolder != nil {
                         Text("Копия обновляется, когда сворачиваешь приложение. Хранятся последние 7 дней.")
+                            .foregroundStyle(onBackground)
                     }
                 }
                 .glassRows()
@@ -162,13 +172,13 @@ struct SettingsView: View {
                 Section {
                     Text(versionText)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(onBackground)
                         .frame(maxWidth: .infinity)
                         .listRowBackground(Color.clear)
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(AppBackground())
+            .background(AppBackground(theme: theme))
             .navigationTitle("Настройки")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

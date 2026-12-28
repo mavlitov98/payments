@@ -43,6 +43,9 @@ struct BackupFile: Codable {
     }
     struct SettingsDTO: Codable {
         var theme: String?
+        /// Свои темы и фото для них: имя файла → JPEG
+        var customThemes: [AppTheme]?
+        var themePhotos: [String: Data]?
         var balance: Bool?
         var reminderHour: Int?
         var defaultRemindDays: Int?
@@ -103,7 +106,11 @@ enum Backup {
                   isInitial: $0.isInitial, slotKey: $0.slotKey, isExtra: $0.isExtra)
         }
         let d = UserDefaults.standard
+        let themes = AppTheme.custom
+        let photos = themes.compactMap(\.photo).reduce(into: [String: Data]()) { $0[$1] = ThemePhotos.data($1) }
         f.settings = .init(theme: d.string(forKey: AppTheme.storageKey),
+                           customThemes: themes,
+                           themePhotos: photos.isEmpty ? nil : photos,
                            balance: d.object(forKey: "balanceLoad") as? Bool,
                            reminderHour: d.object(forKey: Reminders.hourKey) as? Int,
                            defaultRemindDays: d.object(forKey: Reminders.defaultRemindKey) as? Int,
@@ -209,7 +216,10 @@ enum Backup {
 
         let d = UserDefaults.standard
         let s = f.settings
-        if let v = s.theme { d.set(v, forKey: AppTheme.storageKey) }
+        for (name, data) in s.themePhotos ?? [:] { ThemePhotos.write(data, name: name) }
+        if let v = s.theme { AppTheme.select(v) }
+        // В копиях прошлых версий своих тем нет: тогда оставляем те, что в приложении
+        AppTheme.replaceCustom(s.customThemes ?? AppTheme.custom)
         if let v = s.balance { d.set(v, forKey: "balanceLoad") }
         if let v = s.reminderHour { d.set(v, forKey: Reminders.hourKey) }
         if let v = s.defaultRemindDays { d.set(v, forKey: Reminders.defaultRemindKey) }

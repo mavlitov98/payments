@@ -161,9 +161,18 @@ struct WCredit: Codable, Hashable {
     var end: Date?
 }
 
+struct WLook: Codable, Hashable {
+    var bg: UInt32
+    var glow: UInt32
+    var glow2: UInt32
+    var accent: UInt32
+}
+
 struct WidgetSnapshot: Codable {
     var updated: Date = .now
     var theme: String = "scrooge"
+    /// Цвета темы; nil — снимок прошлой версии
+    var look: WLook?
     /// Месяц yyyymm, к которому относятся суммы
     var period: Int = 0
     var hasIncomes = false
@@ -182,17 +191,17 @@ struct WidgetSnapshot: Codable {
 
 // MARK: - Тема
 
-/// Цвета тем приложения (копия AppTheme для виджетов)
+/// Цвета темы для виджетов
 struct WTheme {
     let bg: UInt32
     let glows: [(UInt32, Double)]
     let accent: UInt32
 
-    static func of(_ raw: String) -> WTheme {
-        switch raw {
-        case "krabs": WTheme(bg: 0x181A3A, glows: [(0x5A4FA8, 0.7), (0x2F8F4E, 0.75)], accent: 0x86EB95)
-        default: WTheme(bg: 0x0E0904, glows: [(0x5A3A0C, 0.7), (0xB8791A, 0.7)], accent: 0xFFC94D)
+    static func of(_ snap: WidgetSnapshot?) -> WTheme {
+        guard let l = snap?.look else {
+            return WTheme(bg: 0x0E0904, glows: [(0x5A3A0C, 0.7), (0xB8791A, 0.7)], accent: 0xFFC94D)
         }
+        return WTheme(bg: l.bg, glows: [(l.glow, 0.75), (l.glow2, 0.75)], accent: l.accent)
     }
 }
 

@@ -363,11 +363,8 @@ struct CreditDetailView: View {
         let hasInput = extra > 0
 
         return VStack(alignment: .leading, spacing: 10) {
-            Text("Досрочное погашение")
-                .font(.title3.weight(.semibold))
-                .padding(.horizontal, 4)
-
             VStack(alignment: .leading, spacing: 16) {
+                Text("Досрочное погашение").font(.title3.weight(.semibold))
                 ThemeSegmented(selection: $regular,
                                options: [(value: false, title: "Разово"), (value: true, title: "Каждый месяц")])
 

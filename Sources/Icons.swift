@@ -363,14 +363,12 @@ struct PaymentIcon: View {
 
 // MARK: - Фон
 
-/// Картинка темы на весь экран. Не прокручивается и не сдвигается клавиатурой
+/// Фон темы на весь экран. Не прокручивается и не сдвигается клавиатурой
 struct AppBackground: View {
     var theme: AppTheme = .current
 
     var body: some View {
-        theme.background
-            .overlay { theme.picture.resizable().scaledToFill() }
-            .clipped()
+        ThemeBackdrop(theme: theme)
             .ignoresSafeArea()
             .accessibilityHidden(true)
     }

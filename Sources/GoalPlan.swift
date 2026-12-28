@@ -533,7 +533,7 @@ private struct WhySheet: View {
                 Section {
                     ForEach(Array(parts.enumerated()), id: \.offset) { _, p in row(p.title, p.amount.rubWhole) }
                 } header: {
-                    Text("Куда пойдут")
+                    Text("Куда пойдут").foregroundStyle(onBackground)
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         if let hint = book.hint, hint.slot.key == slot.key, hint.difference != 0 {
@@ -545,6 +545,7 @@ private struct WhySheet: View {
                             Text("Трат записано меньше чем за два месяца, поэтому сумма на жизнь примерная")
                         }
                     }
+                    .foregroundStyle(onBackground)
                 }
                 .glassRows()
             }

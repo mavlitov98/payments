@@ -93,7 +93,7 @@ struct Pal {
     let full: Bool
 
     init(_ snap: WidgetSnapshot?, _ mode: WidgetRenderingMode) {
-        theme = WTheme.of(snap?.theme ?? "scrooge")
+        theme = WTheme.of(snap)
         full = mode == .fullColor
     }
 
@@ -136,7 +136,7 @@ struct ThemeBackground: View {
 
 extension View {
     func themed(_ snap: WidgetSnapshot?) -> some View {
-        containerBackground(for: .widget) { ThemeBackground(theme: WTheme.of(snap?.theme ?? "scrooge")) }
+        containerBackground(for: .widget) { ThemeBackground(theme: WTheme.of(snap)) }
     }
 }
 

@@ -7,6 +7,9 @@ extension EnvironmentValues {
     @Entry var addNew: () -> Void = {}
 }
 
+/// Мелкий текст прямо на фоне темы: обычный серый на цветном фоне теряется
+let onBackground = Color.white.opacity(0.92)
+
 /// Шапка экрана: подзаголовок (для месяца — меню выбора) над большим заголовком,
 /// справа — стрелки месяца (если есть) и шестерёнка настроек
 struct ScreenHeader: View {
@@ -22,7 +25,7 @@ struct ScreenHeader: View {
                 } else {
                     Text(subtitle)
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(onBackground)
                 }
                 Text(title)
                     .font(.system(size: 34, weight: .bold))
@@ -70,9 +73,9 @@ struct MonthMenu: View {
                 Image(systemName: "chevron.down").font(.caption.weight(.bold))
             }
             .font(.subheadline.weight(.medium))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(onBackground)
         }
-        .tint(.secondary)
+        .tint(onBackground)
     }
 }
 
@@ -123,7 +126,7 @@ struct MonthSwitcher: View {
     }
 }
 
-/// Заголовок секции + стеклянная карточка со строками
+/// Карточка со строками. Заголовок внутри: на картинке или узоре фона мелкий текст не читается
 struct GlassSection<Content: View>: View {
     let title: String
     var trailing: String = ""
@@ -135,7 +138,7 @@ struct GlassSection<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(title).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer()
@@ -148,7 +151,9 @@ struct GlassSection<Content: View>: View {
                         .minimumScaleFactor(0.8)
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 16)
+            .padding(.top, 15)
+            .padding(.bottom, progress == nil ? 11 : 10)
             if let progress {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
@@ -158,12 +163,14 @@ struct GlassSection<Content: View>: View {
                     }
                 }
                 .frame(height: 4)
-                .padding(.horizontal, 4)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 13)
             }
+            Rectangle().fill(.white.opacity(0.1)).frame(height: 0.5)
             VStack(spacing: 0) { content }
                 .padding(.vertical, 4)
-                .card(26)
         }
+        .card(26)
     }
 }
 
@@ -191,15 +198,15 @@ struct EmptyScreen: View {
     var action: () -> Void = {}
 
     var body: some View {
+        // На картинке фона текст без карточки не читается
+        let block = content
+            .padding(.horizontal, 20)
+            .padding(.vertical, 32)
+            .card(28)
         if fills {
-            // На картинке фона текст без карточки не читается
-            content
-                .padding(.horizontal, 20)
-                .padding(.vertical, 32)
-                .card(28)
-                .containerRelativeFrame(.vertical) { height, _ in max(340, height - reserved) }
+            block.containerRelativeFrame(.vertical) { height, _ in max(340, height - reserved) }
         } else {
-            content.padding(.vertical, 36)
+            block
         }
     }
 
@@ -306,24 +313,41 @@ struct PickerGrid<Item: Identifiable, Tile: View>: View {
 }
 
 extension View {
-    /// Карточка контента: плотная заливка цвета темы и тонкая светлая рамка.
+    /// Карточка контента в стиле темы: плотная, стеклянная или с контуром цвета кнопок.
     /// Liquid Glass оставляем только для кнопок и панелей — стекло на стекле даёт артефакты.
-    func card(_ radius: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background(shape.fill(AppTheme.current.card))
-            .overlay {
-                shape.strokeBorder(
-                    LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.06)],
-                                   startPoint: .top, endPoint: .bottom),
-                    lineWidth: 0.8)
-            }
-            .clipShape(shape)
-            .shadow(color: .black.opacity(0.18), radius: 14, y: 8)
+    /// `radius` задан для обычных углов темы и меняется вместе с ними.
+    func card(_ radius: CGFloat, theme: AppTheme = .current) -> some View {
+        modifier(ThemeCard(theme: theme, radius: radius * theme.corner / 24))
     }
 
     /// Фон строк Form, такой же, как у карточек
     func glassRows() -> some View {
         listRowBackground(AppTheme.current.card)
+    }
+}
+
+private struct ThemeCard: ViewModifier {
+    let theme: AppTheme
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content
+            .background {
+                if theme.cards == .glass { shape.fill(.ultraThinMaterial) }
+                shape.fill(theme.card)
+            }
+            .overlay {
+                if theme.cards == .line {
+                    shape.strokeBorder(theme.accent, lineWidth: 1.2)
+                } else {
+                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.06)],
+                                                      startPoint: .top, endPoint: .bottom),
+                                       lineWidth: 0.8)
+                }
+            }
+            .clipShape(shape)
+            .shadow(color: .black.opacity(0.18), radius: 14, y: 8)
     }
 }
 
