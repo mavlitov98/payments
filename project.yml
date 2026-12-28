@@ -36,7 +36,7 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: Чтобы сфотографировать чек к записи о долге
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Graphite AppIcon-Emerald AppIcon-Sunset AppIcon-Amethyst AppIcon-OLED AppIcon-Counting AppIcon-Rich AppIcon-Tears AppIcon-Safe"
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-Graphite AppIcon-Emerald AppIcon-Sunset AppIcon-Amethyst AppIcon-OLED AppIcon-Krabs-Midnight AppIcon-Krabs-Graphite AppIcon-Krabs-Emerald AppIcon-Krabs-Sunset AppIcon-Krabs-Amethyst AppIcon-Krabs-OLED"
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
   PaymentsWidget:
     type: app-extension
