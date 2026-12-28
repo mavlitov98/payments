@@ -25,8 +25,6 @@ enum AppTheme: String, CaseIterable, Identifiable {
         }
     }
 
-    var shortTitle: String { self == .oled ? "OLED" : title }
-
     var background: Color {
         switch self {
         case .midnight: Color(hex: 0x0A0E1C)
@@ -66,20 +64,43 @@ enum AppTheme: String, CaseIterable, Identifiable {
     /// Текст на кнопке цвета темы: на светлых акцентах белый не читается
     var onAccent: Color { self == .oled ? .white : Color(hex: 0x0C0D10) }
 
+    /// Значок в цветах темы
+    var icon: AppIcon { AppIcon(rawValue: rawValue) ?? .midnight }
+}
+
+/// Значок приложения: Скрудж в цветах темы или Крабс. Выбранный хранится в UserDefaults ("appIcon").
+/// Значки тем называются так же, как сами темы
+enum AppIcon: String, CaseIterable, Identifiable {
+    case midnight, graphite, emerald, sunset, amethyst, oled
+    case counting, rich, tears, safe
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .midnight: "Полночь"
+        case .graphite: "Графит"
+        case .emerald: "Изумруд"
+        case .sunset: "Закат"
+        case .amethyst: "Аметист"
+        case .oled: "OLED"
+        case .counting: "Касса"
+        case .rich: "Богач"
+        case .tears: "Слёзы"
+        case .safe: "Заначка"
+        }
+    }
+
     /// Имя альтернативного значка; nil — основной
-    var iconName: String? {
+    var assetName: String? {
         switch self {
         case .midnight: nil
-        case .graphite: "AppIcon-Graphite"
-        case .emerald: "AppIcon-Emerald"
-        case .sunset: "AppIcon-Sunset"
-        case .amethyst: "AppIcon-Amethyst"
         case .oled: "AppIcon-OLED"
+        default: "AppIcon-" + rawValue.capitalized
         }
     }
 
     /// Картинка значка для превью в настройках
-    var iconPreview: UIImage? { UIImage(named: "icon_preview_\(rawValue)") }
+    var preview: UIImage? { UIImage(named: "icon_preview_\(rawValue)") }
 }
 
 /// Цвет акцента текущей темы (кнопки, полосы, выделения)
@@ -88,10 +109,10 @@ var accentBlue: Color { AppTheme.current.accent }
 enum AppIconManager {
     /// Ставит значок приложения. iOS сама покажет системное уведомление о смене.
     @MainActor
-    static func apply(_ theme: AppTheme) {
+    static func apply(_ icon: AppIcon) {
         let app = UIApplication.shared
-        guard app.supportsAlternateIcons, app.alternateIconName != theme.iconName else { return }
-        app.setAlternateIconName(theme.iconName) { _ in }
+        guard app.supportsAlternateIcons, app.alternateIconName != icon.assetName else { return }
+        app.setAlternateIconName(icon.assetName) { _ in }
     }
 }
 
@@ -107,7 +128,7 @@ struct AppearanceView: View {
     var embedded = false
 
     private var theme: AppTheme { AppTheme(rawValue: themeRaw) ?? .midnight }
-    private var icon: AppTheme { iconFollows ? theme : (AppTheme(rawValue: iconRaw) ?? .midnight) }
+    private var icon: AppIcon { iconFollows ? theme.icon : (AppIcon(rawValue: iconRaw) ?? .midnight) }
 
     var body: some View {
         if embedded {
@@ -134,7 +155,7 @@ struct AppearanceView: View {
                         ForEach(AppTheme.allCases) { t in
                             Button {
                                 withAnimation(.easeInOut(duration: 0.35)) { themeRaw = t.rawValue }
-                                if iconFollows { AppIconManager.apply(t) }
+                                if iconFollows { AppIconManager.apply(t.icon) }
                             } label: {
                                 ThemeTile(theme: t, selected: t == theme, accent: theme.accent)
                             }
@@ -145,8 +166,8 @@ struct AppearanceView: View {
 
                     sectionLabel("ЗНАЧОК ПРИЛОЖЕНИЯ").padding(.top, 12)
                     VStack(spacing: 0) {
-                        HStack(spacing: 0) {
-                            ForEach(AppTheme.allCases) { t in
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 5), spacing: 14) {
+                            ForEach(AppIcon.allCases) { t in
                                 Button {
                                     iconFollows = false
                                     iconRaw = t.rawValue
@@ -159,7 +180,7 @@ struct AppearanceView: View {
                                                 RoundedRectangle(cornerRadius: 15, style: .continuous)
                                                     .strokeBorder(t == icon ? theme.accent : .clear, lineWidth: 2)
                                             }
-                                        Text(t.shortTitle)
+                                        Text(t.title)
                                             .font(.caption2.weight(t == icon ? .semibold : .regular))
                                             .foregroundStyle(t == icon ? Color.white : Color.secondary)
                                             .lineLimit(1)
@@ -180,7 +201,7 @@ struct AppearanceView: View {
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)
                             .onChange(of: iconFollows) { _, on in
-                                if on { AppIconManager.apply(theme) }
+                                if on { AppIconManager.apply(theme.icon) }
                             }
                     }
                     .card(22)
@@ -204,18 +225,18 @@ struct AppearanceView: View {
     }
 
     @ViewBuilder
-    private func iconImage(_ t: AppTheme) -> some View {
+    private func iconImage(_ t: AppIcon) -> some View {
         Group {
-            if let img = t.iconPreview {
+            if let img = t.preview {
                 Image(uiImage: img).resizable().scaledToFill()
             } else {
-                t.background
+                Color.white.opacity(0.1)
             }
         }
-        .frame(width: 46, height: 46)
-        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .frame(width: 52, height: 52)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(.white.opacity(0.15), lineWidth: 0.5)
         }
     }
