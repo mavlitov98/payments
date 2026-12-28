@@ -37,9 +37,7 @@ struct SettingsView: View {
     @AppStorage(SavingsBook.shareKey) private var savingsShare = SavingsBook.defaultShare
     @AppStorage(Reminders.hourKey) private var hour = 10
     @AppStorage(Reminders.defaultRemindKey) private var defaultRemind = 1
-    @AppStorage(AppTheme.storageKey) private var themeRaw = AppTheme.midnight.rawValue
-    @AppStorage(AppTheme.iconFollowsKey) private var iconFollows = true
-    @AppStorage(AppTheme.iconKey) private var iconRaw = AppTheme.midnight.rawValue
+    @AppStorage(AppTheme.storageKey) private var themeRaw = AppTheme.scrooge.rawValue
     @AppStorage(Backup.lastBackupKey) private var lastBackup: Double = 0
 
     @AppStorage(AutoBackup.folderKey) private var autoFolder: Data?
@@ -57,7 +55,7 @@ struct SettingsView: View {
     @State private var confirmRestore = false
     @State private var message: String?
 
-    private var theme: AppTheme { AppTheme(rawValue: themeRaw) ?? .midnight }
+    private var theme: AppTheme { AppTheme(stored: themeRaw) }
 
     var body: some View {
         NavigationStack {
@@ -120,17 +118,10 @@ struct SettingsView: View {
 
                 Section("Оформление") {
                     NavigationLink {
-                        AppearanceView(embedded: true)
+                        AppearanceView()
                     } label: {
                         SettingsLabel(title: "Тема", symbol: "paintpalette.fill", color: Tint.violet,
                                       value: theme.title)
-                    }
-                    NavigationLink {
-                        AppearanceView(embedded: true)
-                    } label: {
-                        SettingsLabel(title: "Значок приложения", symbol: "apps.iphone", color: Tint.indigo,
-                                      value: iconFollows ? "Как у темы"
-                                        : (AppTheme(rawValue: iconRaw) ?? .midnight).title)
                     }
                 }
                 .glassRows()

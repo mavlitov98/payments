@@ -192,7 +192,12 @@ struct EmptyScreen: View {
 
     var body: some View {
         if fills {
-            content.containerRelativeFrame(.vertical) { height, _ in max(340, height - reserved) }
+            // На картинке фона текст без карточки не читается
+            content
+                .padding(.horizontal, 20)
+                .padding(.vertical, 32)
+                .card(28)
+                .containerRelativeFrame(.vertical) { height, _ in max(340, height - reserved) }
         } else {
             content.padding(.vertical, 36)
         }
@@ -262,7 +267,7 @@ struct SelectableTile<Tile: View>: View {
                             .font(.system(size: 17))
                             .symbolRenderingMode(.palette)
                             .foregroundStyle(.white, accentBlue)
-                            .background(Circle().fill(Color(hex: 0x15192B)).padding(1))
+                            .background(Circle().fill(AppTheme.current.background).padding(1))
                             .offset(x: 6, y: -6)
                             .transition(.scale.combined(with: .opacity))
                     }
@@ -301,36 +306,24 @@ struct PickerGrid<Item: Identifiable, Tile: View>: View {
 }
 
 extension View {
-    /// Карточка контента: размытие + лёгкая подсветка и тонкая светлая рамка.
+    /// Карточка контента: плотная заливка цвета темы и тонкая светлая рамка.
     /// Liquid Glass оставляем только для кнопок и панелей — стекло на стекле даёт артефакты.
     func card(_ radius: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let flat = AppTheme.current.isFlat
-        return background {
-            if flat {
-                shape.fill(Color(hex: 0x111114))
-            } else {
-                shape.fill(.ultraThinMaterial)
-                shape.fill(Color.white.opacity(0.05))
-            }
-        }
-        .overlay {
-            if flat {
-                shape.strokeBorder(Color(hex: 0x26262C), lineWidth: 1)
-            } else {
+        return background(shape.fill(AppTheme.current.card))
+            .overlay {
                 shape.strokeBorder(
-                    LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.06)],
+                    LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.06)],
                                    startPoint: .top, endPoint: .bottom),
                     lineWidth: 0.8)
             }
-        }
-        .clipShape(shape)
-        .shadow(color: .black.opacity(flat ? 0 : 0.18), radius: 14, y: 8)
+            .clipShape(shape)
+            .shadow(color: .black.opacity(0.18), radius: 14, y: 8)
     }
 
-    /// Полупрозрачный фон строк Form в стиле приложения
+    /// Фон строк Form, такой же, как у карточек
     func glassRows() -> some View {
-        listRowBackground(Color.white.opacity(0.07))
+        listRowBackground(AppTheme.current.card)
     }
 }
 
@@ -442,7 +435,7 @@ struct AmountField: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(shape)
         .onTapGesture { focused = true }
-        .background(shape.fill(.white.opacity(focused ? 0.1 : 0.07)))
+        .background(shape.fill(AppTheme.current.card))
         .overlay(shape.strokeBorder(focused ? accentBlue : .clear, lineWidth: 1.5))
         .animation(.snappy(duration: 0.2), value: focused)
         .onAppear { text = groupedAmount(text) }
@@ -557,7 +550,7 @@ struct ThemeSegmented<Value: Hashable>: View {
             }
         }
         .padding(4)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.08)))
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(AppTheme.current.card))
         .geometryGroup()
     }
 }

@@ -93,19 +93,19 @@ struct Pal {
     let full: Bool
 
     init(_ snap: WidgetSnapshot?, _ mode: WidgetRenderingMode) {
-        theme = WTheme.of(snap?.theme ?? "midnight")
+        theme = WTheme.of(snap?.theme ?? "scrooge")
         full = mode == .fullColor
     }
 
     var fg: Color { full ? .white : .primary }
     var sub: Color { full ? .white.opacity(0.6) : .secondary }
     var accent: Color { full ? Color(rgb: theme.accent) : .primary }
-    var onAccent: Color { full && !theme.accentIsLight ? .white : .black }
+    var onAccent: Color { .black }
     var pos: Color { full ? Color(rgb: 0x7EE2A0) : .primary }
     var neg: Color { full ? Color(rgb: 0xFFC266) : .primary }
     var warn: Color { full ? Color(rgb: 0xFF9F0A) : .primary }
     var red: Color { full ? Color(rgb: 0xFF5A5F) : .primary }
-    var glass: Color { full ? (theme.oled ? Color(rgb: 0x1C1C20) : .white.opacity(0.12)) : .white.opacity(0.16) }
+    var glass: Color { .white.opacity(full ? 0.12 : 0.16) }
     var track: Color { full ? .white.opacity(0.14) : .white.opacity(0.2) }
     var done: Color { full ? Color(rgb: 0x30D158) : .white.opacity(0.2) }
 }
@@ -136,7 +136,7 @@ struct ThemeBackground: View {
 
 extension View {
     func themed(_ snap: WidgetSnapshot?) -> some View {
-        containerBackground(for: .widget) { ThemeBackground(theme: WTheme.of(snap?.theme ?? "midnight")) }
+        containerBackground(for: .widget) { ThemeBackground(theme: WTheme.of(snap?.theme ?? "scrooge")) }
     }
 }
 

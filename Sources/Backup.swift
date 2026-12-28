@@ -43,8 +43,6 @@ struct BackupFile: Codable {
     }
     struct SettingsDTO: Codable {
         var theme: String?
-        var iconFollows: Bool?
-        var appIcon: String?
         var balance: Bool?
         var reminderHour: Int?
         var defaultRemindDays: Int?
@@ -106,8 +104,6 @@ enum Backup {
         }
         let d = UserDefaults.standard
         f.settings = .init(theme: d.string(forKey: AppTheme.storageKey),
-                           iconFollows: d.object(forKey: AppTheme.iconFollowsKey) as? Bool,
-                           appIcon: d.string(forKey: AppTheme.iconKey),
                            balance: d.object(forKey: "balanceLoad") as? Bool,
                            reminderHour: d.object(forKey: Reminders.hourKey) as? Int,
                            defaultRemindDays: d.object(forKey: Reminders.defaultRemindKey) as? Int,
@@ -214,8 +210,6 @@ enum Backup {
         let d = UserDefaults.standard
         let s = f.settings
         if let v = s.theme { d.set(v, forKey: AppTheme.storageKey) }
-        if let v = s.iconFollows { d.set(v, forKey: AppTheme.iconFollowsKey) }
-        if let v = s.appIcon { d.set(v, forKey: AppTheme.iconKey) }
         if let v = s.balance { d.set(v, forKey: "balanceLoad") }
         if let v = s.reminderHour { d.set(v, forKey: Reminders.hourKey) }
         if let v = s.defaultRemindDays { d.set(v, forKey: Reminders.defaultRemindKey) }

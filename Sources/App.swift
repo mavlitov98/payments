@@ -58,7 +58,7 @@ struct RootView: View {
     @State private var moneySection = MoneySection.expenses
     @State private var showSettings = false
     @State private var addDebt = false
-    @AppStorage(AppTheme.storageKey) private var themeRaw = AppTheme.midnight.rawValue
+    @AppStorage(AppTheme.storageKey) private var themeRaw = AppTheme.scrooge.rawValue
 
     var body: some View {
         TabView(selection: $tab) {
@@ -110,6 +110,8 @@ struct RootView: View {
         }
         .task {
             PaymentActions.migrateIfNeeded(ctx)
+            // Значки прошлых версий удалены: после обновления ставим значок темы
+            AppIconManager.apply(.current)
             SymbolWarmup.run()
             Ledger.migrateBalanceSnapshots(ctx)
             WidgetSync.applyPending(ctx)
@@ -127,7 +129,10 @@ struct RootView: View {
                 AutoBackup.run(ctx)
             }
         }
-        .onChange(of: themeRaw) { _, _ in WidgetSync.update(ctx) }
+        .onChange(of: themeRaw) { _, _ in
+            AppIconManager.apply(.current)
+            WidgetSync.update(ctx)
+        }
         .onOpenURL { handleLink($0) }
     }
 

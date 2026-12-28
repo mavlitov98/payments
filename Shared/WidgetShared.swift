@@ -163,7 +163,7 @@ struct WCredit: Codable, Hashable {
 
 struct WidgetSnapshot: Codable {
     var updated: Date = .now
-    var theme: String = "midnight"
+    var theme: String = "scrooge"
     /// Месяц yyyymm, к которому относятся суммы
     var period: Int = 0
     var hasIncomes = false
@@ -187,21 +187,13 @@ struct WTheme {
     let bg: UInt32
     let glows: [(UInt32, Double)]
     let accent: UInt32
-    var oled: Bool = false
 
     static func of(_ raw: String) -> WTheme {
         switch raw {
-        case "graphite": WTheme(bg: 0x0C0D10, glows: [(0x3B4150, 0.9), (0x4B5162, 0.7)], accent: 0xAEB8CC)
-        case "emerald": WTheme(bg: 0x04130F, glows: [(0x0E8F6E, 0.8), (0x1F6F8B, 0.6)], accent: 0x22C38E)
-        case "sunset": WTheme(bg: 0x160A14, glows: [(0xFF6A3D, 0.6), (0xC2185B, 0.65)], accent: 0xFF8A5B)
-        case "amethyst": WTheme(bg: 0x0F0A1F, glows: [(0x7C3AED, 0.75), (0xDB2777, 0.5)], accent: 0xA78BFA)
-        case "oled": WTheme(bg: 0x000000, glows: [], accent: 0x0A84FF, oled: true)
-        default: WTheme(bg: 0x0A0E1C, glows: [(0x2D6BFF, 0.75), (0x8B3DFF, 0.6)], accent: 0x5B95FF)
+        case "krabs": WTheme(bg: 0x181A3A, glows: [(0x5A4FA8, 0.7), (0x2F8F4E, 0.75)], accent: 0x86EB95)
+        default: WTheme(bg: 0x0E0904, glows: [(0x5A3A0C, 0.7), (0xB8791A, 0.7)], accent: 0xFFC94D)
         }
     }
-
-    /// Светлый акцент: текст на нём тёмный
-    var accentIsLight: Bool { accent == 0xAEB8CC }
 }
 
 extension Color {

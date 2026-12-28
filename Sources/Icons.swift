@@ -363,22 +363,15 @@ struct PaymentIcon: View {
 
 // MARK: - Фон
 
+/// Картинка темы на весь экран. Не прокручивается и не сдвигается клавиатурой
 struct AppBackground: View {
     var theme: AppTheme = .current
 
     var body: some View {
-        let g = theme.glows
-        ZStack {
-            theme.background
-            if g.count == 3 {
-                Circle().fill(g[0].color).frame(width: 340).blur(radius: 100)
-                    .offset(x: -140, y: -320).opacity(g[0].opacity)
-                Circle().fill(g[1].color).frame(width: 300).blur(radius: 100)
-                    .offset(x: 160, y: 20).opacity(g[1].opacity)
-                Circle().fill(g[2].color).frame(width: 280).blur(radius: 100)
-                    .offset(x: -60, y: 380).opacity(g[2].opacity)
-            }
-        }
-        .ignoresSafeArea()
+        theme.background
+            .overlay { theme.picture.resizable().scaledToFill() }
+            .clipped()
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
     }
 }
