@@ -42,20 +42,7 @@ struct DebtsView: View {
                     }
 
                     if people.count > 6 {
-                        HStack(spacing: 8) {
-                            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                            TextField("Поиск", text: $search)
-                            if !search.isEmpty {
-                                Button { search = "" } label: {
-                                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Очистить поиск")
-                            }
-                        }
-                        .padding(.horizontal, 14)
-                        .frame(height: 44)
-                        .card(16)
+                        DebtSearchField(text: $search)
                     }
 
                     if !owedToMe.isEmpty {
@@ -114,6 +101,28 @@ struct DebtsView: View {
         }
     }
 
+}
+
+/// Поиск по именам, одинаковый в разделе и в выборе человека
+private struct DebtSearchField: View {
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Поиск", text: $text)
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Очистить поиск")
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .card(16)
+    }
 }
 
 /// Значки для людей и объектов
@@ -497,10 +506,9 @@ struct DebtEntryEditor: View {
 
     @State private var gave: Bool
     @State private var amount: String
-    @State private var personID: UUID?
-    @State private var name: String
-    @State private var newIcon = DebtIcon.letter
-    @State private var newColor = 0
+    @State private var picked: DebtPerson?
+    /// Новый человек. В базу попадает вместе с записью: закрыл форму без сохранения — его нет
+    @State private var draft: DebtPerson?
     @State private var note: String
     @State private var date: Date
     /// Срок возврата; nil — без срока
@@ -510,7 +518,8 @@ struct DebtEntryEditor: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var showPhotos = false
     @State private var showCamera = false
-    @State private var pickLook = false
+    @State private var pickPerson = false
+    @State private var createPerson = false
     @State private var showFiles = false
     @State private var confirmDelete = false
 
@@ -519,8 +528,6 @@ struct DebtEntryEditor: View {
         self.entry = entry
         _gave = State(initialValue: entry?.gave ?? gave)
         _amount = State(initialValue: entry.map { amountText($0.amount) } ?? "")
-        _personID = State(initialValue: person?.id)
-        _name = State(initialValue: person?.name ?? "")
         _note = State(initialValue: entry?.note ?? "")
         _date = State(initialValue: entry?.date ?? .now)
         _due = State(initialValue: entry?.dueDate)
@@ -530,22 +537,11 @@ struct DebtEntryEditor: View {
 
     private var color: Color { gave ? gaveColor : tookColor }
 
-    private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
-
-    /// Человек из списка: выбран в меню или его имя набрано целиком. Иначе это новый человек
-    private var person: DebtPerson? {
-        if let fixedPerson { return fixedPerson }
-        func same(_ p: DebtPerson) -> Bool {
-            p.name.trimmingCharacters(in: .whitespaces).localizedCaseInsensitiveCompare(trimmedName) == .orderedSame
-        }
-        return people.first { $0.id == personID && same($0) } ?? people.first(where: same)
-    }
-
-    private var currentPersonID: UUID? { person?.id }
+    private var person: DebtPerson? { fixedPerson ?? picked }
 
     /// Баланс до этой записи: плюс — тебе должны
     private var before: Double {
-        guard let pid = currentPersonID else { return 0 }
+        guard let pid = person?.id else { return 0 }
         let b = allEntries
             .filter { $0.personID == pid && $0.id != entry?.id }
             .reduce(0) { $0 + $1.signed }
@@ -565,7 +561,7 @@ struct DebtEntryEditor: View {
     private var fullDebt: Double? { isReturn ? (abs(before) * 100).rounded() / 100 : nil }
 
     private var canSave: Bool {
-        parseAmount(amount) != nil && (person != nil || !trimmedName.isEmpty)
+        parseAmount(amount) != nil && person != nil
     }
 
     var body: some View {
@@ -573,8 +569,6 @@ struct DebtEntryEditor: View {
             Form {
                 Section {
                     personRow
-                    TextField("За что", text: $note)
-                        .frame(minHeight: 32)
                 } header: {
                     VStack(spacing: 12) {
                         AmountField(text: $amount, color: color, autofocus: entry == nil)
@@ -588,6 +582,13 @@ struct DebtEntryEditor: View {
                         }
                     }
                     .amountHeader()
+                }
+                .glassRows()
+
+                Section {
+                    TextField("За что", text: $note)
+                        .font(.body.weight(.medium))
+                        .frame(minHeight: 32)
                 }
                 .glassRows()
 
@@ -639,7 +640,25 @@ struct DebtEntryEditor: View {
             .onChange(of: date) { _, new in
                 if let d = due, d < Calendar.current.startOfDay(for: new) { due = Calendar.current.date(byAdding: .month, value: 1, to: new) }
             }
-            .sheet(isPresented: $pickLook) { lookPicker }
+            .sheet(isPresented: $pickPerson) {
+                DebtPersonPicker(people: (draft.map { [$0] } ?? []) + people,
+                                 book: DebtBook(people: people, entries: allEntries),
+                                 selected: picked?.id, newColor: nextColor,
+                                 onPick: { p in
+                                     withAnimation(.snappy) { picked = p }
+                                     pickPerson = false
+                                 },
+                                 onCreate: { p in
+                                     use(new: p)
+                                     pickPerson = false
+                                 })
+            }
+            .sheet(isPresented: $createPerson) {
+                PersonEditor(color: nextColor) { p in
+                    use(new: p)
+                    createPerson = false
+                }
+            }
             .photosPicker(isPresented: $showPhotos, selection: $photoItem, matching: .images)
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
@@ -701,49 +720,56 @@ struct DebtEntryEditor: View {
         .animation(.snappy(duration: 0.25), value: fullDebt)
     }
 
-    /// Кто: значок и имя. У нового человека значок можно сменить, знакомого — выбрать из меню справа
+    /// Кто: значок и имя. Нажатие открывает список; если выбирать не из кого, сразу создание
+    @ViewBuilder
     private var personRow: some View {
-        HStack(spacing: 12) {
-            if let person {
-                DebtAvatar(person: person, size: 38)
-            } else {
-                Button {
-                    hideKeyboard()
-                    pickLook = true
-                } label: {
-                    DebtAvatar(name: trimmedName.isEmpty ? "?" : trimmedName, icon: newIcon,
-                               colorIndex: newColor, size: 38)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Выбрать значок и цвет")
-            }
-            if let fixedPerson {
+        if let fixedPerson {
+            HStack(spacing: 12) {
+                DebtAvatar(person: fixedPerson, size: 38)
                 Text(fixedPerson.name).font(.body.weight(.medium)).lineLimit(1)
-            } else {
-                TextField("Кто", text: $name)
-                    .font(.body.weight(.medium))
-                if !people.isEmpty {
-                    Menu {
-                        ForEach(people) { p in
-                            Button(p.name) {
-                                withAnimation(.snappy) {
-                                    personID = p.id
-                                    name = p.name
-                                }
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 40, height: 38, alignment: .trailing)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Выбрать из списка")
-                }
             }
+        } else {
+            Button {
+                hideKeyboard()
+                if people.isEmpty && draft == nil { createPerson = true } else { pickPerson = true }
+            } label: {
+                HStack(spacing: 12) {
+                    if let picked {
+                        DebtAvatar(person: picked, size: 38)
+                    } else {
+                        Image(systemName: "person.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 38, height: 38)
+                            .background(Circle().fill(.white.opacity(0.1)))
+                    }
+                    Text(picked?.name ?? "Кто")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Color.primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 12)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(picked.map { "Кто, \($0.name)" } ?? "Кто, не выбрано")
+        }
+    }
+
+    /// Цвета новых людей идут по кругу, чтобы соседи в списке отличались
+    private var nextColor: Int { people.count % DebtAvatar.palette.count }
+
+    /// Если такое имя уже есть, берём существующего человека, а не заводим второго
+    private func use(new p: DebtPerson) {
+        let same = people.first {
+            $0.name.trimmingCharacters(in: .whitespaces).localizedCaseInsensitiveCompare(p.name) == .orderedSame
+        }
+        withAnimation(.snappy) {
+            if same == nil { draft = p }
+            picked = same ?? p
         }
     }
 
@@ -768,39 +794,11 @@ struct DebtEntryEditor: View {
         .buttonStyle(.plain)
     }
 
-    private var lookPicker: some View {
-        NavigationStack {
-            ScrollView {
-                PersonLookPicker(name: trimmedName, icon: $newIcon, colorIndex: $newColor)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-            }
-            .background(AppBackground())
-            .navigationTitle("Значок и цвет")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button { pickLook = false } label: { Image(systemName: "checkmark") }
-                        .accessibilityLabel("Готово")
-                }
-            }
-        }
-        .tint(accentBlue)
-    }
-
     private func save() {
-        guard let value = parseAmount(amount) else { return }
+        guard let value = parseAmount(amount), let person else { return }
         let isReturn = self.isReturn
-        var pid = currentPersonID
-        if pid == nil {
-            guard !trimmedName.isEmpty else { return }
-            let p = DebtPerson(name: trimmedName, isObject: DebtIcon.isObject(newIcon))
-            p.icon = newIcon
-            p.colorIndex = newColor
-            ctx.insert(p)
-            pid = p.id
-        }
-        guard let pid else { return }
+        if person === draft { ctx.insert(person) }
+        let pid = person.id
         let text = note.trimmingCharacters(in: .whitespaces)
         let e = entry ?? DebtEntry(personID: pid, amount: value, gave: gave, isReturn: isReturn, date: date, note: text)
         e.personID = pid
@@ -819,27 +817,130 @@ struct DebtEntryEditor: View {
     }
 }
 
+// MARK: - Выбор человека
+
+/// Кто: сначала те, с кем долг не закрыт, потом остальные; внутри — кто встречался недавно.
+/// Нажал — выбрал, окно закрылось
+private struct DebtPersonPicker: View {
+    @Environment(\.dismiss) private var dismiss
+    let people: [DebtPerson]
+    let book: DebtBook
+    let selected: UUID?
+    let newColor: Int
+    let onPick: (DebtPerson) -> Void
+    let onCreate: (DebtPerson) -> Void
+    @State private var search = ""
+    @State private var create = false
+
+    private var sorted: [DebtPerson] {
+        people
+            .filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
+            .map { (person: $0, open: book.balance(of: $0) != 0, last: book.lastDate(of: $0) ?? $0.createdAt) }
+            .sorted { $0.open != $1.open ? $0.open : $0.last > $1.last }
+            .map(\.person)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 2) {
+                    if people.count > 10 {
+                        DebtSearchField(text: $search).padding(.bottom, 8)
+                    }
+                    Button { create = true } label: {
+                        row(name: "Новый", balance: 0, selected: false) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 17, weight: .semibold))
+                                .frame(width: 40, height: 40)
+                                .background(Circle().fill(.white.opacity(0.1)))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    ForEach(sorted) { p in
+                        Button { onPick(p) } label: {
+                            row(name: p.name, balance: book.balance(of: p), selected: p.id == selected) {
+                                DebtAvatar(person: p, size: 40)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(p.id == selected ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 24)
+            }
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
+            .background(AppBackground())
+            .navigationTitle("Кто")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel("Закрыть")
+                }
+            }
+            .sheet(isPresented: $create) { PersonEditor(color: newColor, onCreate: onCreate) }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func row<Icon: View>(name: String, balance: Double, selected: Bool,
+                                 @ViewBuilder icon: () -> Icon) -> some View {
+        HStack(spacing: 12) {
+            icon()
+            Text(name).font(.body.weight(.medium)).lineLimit(1)
+            Spacer(minLength: 8)
+            if balance != 0 {
+                Text(abs(balance).rub)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(balance > 0 ? tookColor : gaveColor)
+                    .monospacedDigit()
+                    .fixedSize()
+            }
+        }
+        .foregroundStyle(Color.primary)
+        .padding(.horizontal, 10)
+        .frame(height: 58)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .fill(selected ? accentBlue.opacity(0.25) : .clear))
+        .contentShape(Rectangle())
+    }
+}
+
 // MARK: - Человек: создание и редактирование
 
 struct PersonEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var ctx
     let person: DebtPerson?
+    /// Получает нового человека и закрывает окно; в базу его добавляет тот, кто открыл
+    private let onCreate: (DebtPerson) -> Void
     @State private var name: String
     @State private var icon: String
     @State private var colorIndex: Int
+    @FocusState private var nameFocused: Bool
 
-    init(person: DebtPerson?) {
+    init(color: Int, onCreate: @escaping (DebtPerson) -> Void) {
+        person = nil
+        self.onCreate = onCreate
+        _name = State(initialValue: "")
+        _icon = State(initialValue: DebtIcon.letter)
+        _colorIndex = State(initialValue: color)
+    }
+
+    init(person: DebtPerson) {
         self.person = person
-        let n = person?.name ?? ""
+        onCreate = { _ in }
+        let n = person.name
         _name = State(initialValue: n)
-        let legacy = (person?.isObject ?? false) ? "house" : DebtIcon.letter
-        _icon = State(initialValue: person.map { $0.icon.isEmpty ? legacy : $0.icon } ?? DebtIcon.letter)
+        let legacy = person.isObject ? "house" : DebtIcon.letter
+        _icon = State(initialValue: person.icon.isEmpty ? legacy : person.icon)
         // цвет по имени фиксируем, чтобы он не прыгал при наборе
         let seed = n.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }
-        let idx = person?.colorIndex ?? -1
+        let idx = person.colorIndex
         _colorIndex = State(initialValue: DebtAvatar.palette.indices.contains(idx)
-                            ? idx : (n.isEmpty ? 0 : abs(seed) % DebtAvatar.palette.count))
+                            ? idx : abs(seed) % DebtAvatar.palette.count)
     }
 
     private var color: Color { DebtAvatar.color(name: name, index: colorIndex) }
@@ -848,25 +949,28 @@ struct PersonEditor: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
-                    DebtAvatar(name: trimmed.isEmpty ? "?" : trimmed, icon: icon, colorIndex: colorIndex, size: 92)
-                        .animation(.snappy, value: icon)
-                        .padding(.top, 4)
-
-                    TextField("Имя или название", text: $name)
-                        .font(.title3.weight(.semibold))
-                        .multilineTextAlignment(.center)
-                        .padding(.vertical, 14)
-                        .padding(.horizontal, 16)
-                        .card(18)
+                VStack(spacing: 14) {
+                    HStack(spacing: 12) {
+                        DebtAvatar(name: trimmed.isEmpty ? "?" : trimmed, icon: icon, colorIndex: colorIndex, size: 38)
+                            .animation(.snappy, value: icon)
+                        TextField("Имя или название", text: $name)
+                            .font(.body.weight(.medium))
+                            .focused($nameFocused)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(height: 60)
+                    .card(24)
 
                     PersonLookPicker(name: trimmed, icon: $icon, colorIndex: $colorIndex)
                 }
+                .padding(.top, 8)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 30)
             }
             .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
             .background(AppBackground())
+            .onAppear { if person == nil { nameFocused = true } }
             .navigationTitle(person == nil ? "Новый" : "Изменить")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -891,7 +995,7 @@ struct PersonEditor: View {
         p.icon = icon
         p.colorIndex = colorIndex
         p.isObject = DebtIcon.isObject(icon)
-        if person == nil { ctx.insert(p) }
+        guard person != nil else { return onCreate(p) }
         try? ctx.save()
         dismiss()
     }
@@ -907,65 +1011,54 @@ struct PersonLookPicker: View {
     private var trimmed: String { name }
 
     var body: some View {
-        VStack(spacing: 18) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Цвет").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).padding(.leading, 6)
-                HStack {
-                    ForEach(DebtAvatar.palette.indices, id: \.self) { i in
-                        let c = Color(hex: DebtAvatar.palette[i])
-                        Button { withAnimation(.snappy) { colorIndex = i } } label: {
-                            Circle().fill(c)
-                                .frame(width: 30, height: 30)
-                                .padding(3)
-                                .overlay(Circle().strokeBorder(i == colorIndex ? c : .clear, lineWidth: 2))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Цвет \(i + 1)")
-                        .accessibilityAddTraits(i == colorIndex ? .isSelected : [])
-                        if i < DebtAvatar.palette.count - 1 { Spacer(minLength: 0) }
+        VStack(spacing: 14) {
+            HStack {
+                ForEach(DebtAvatar.palette.indices, id: \.self) { i in
+                    let c = Color(hex: DebtAvatar.palette[i])
+                    Button { withAnimation(.snappy) { colorIndex = i } } label: {
+                        Circle().fill(c)
+                            .frame(width: 30, height: 30)
+                            .padding(3)
+                            .overlay(Circle().strokeBorder(i == colorIndex ? c : .clear, lineWidth: 2))
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Цвет \(i + 1)")
+                    .accessibilityAddTraits(i == colorIndex ? .isSelected : [])
+                    if i < DebtAvatar.palette.count - 1 { Spacer(minLength: 0) }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .card(18)
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .card(24)
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Значок").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).padding(.leading, 6)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
-                    ForEach(DebtIcon.all) { item in
-                        let on = item.id == icon
-                        Button { withAnimation(.snappy) { icon = item.id } } label: {
-                            Group {
-                                if item.id == DebtIcon.letter {
-                                    Text(String((trimmed.isEmpty ? "А" : trimmed).prefix(1)).uppercased())
-                                        .font(.system(size: 18, weight: .bold))
-                                } else {
-                                    Image(systemName: item.symbol).font(.system(size: 18, weight: .semibold))
-                                }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
+                ForEach(DebtIcon.all) { item in
+                    let on = item.id == icon
+                    Button { withAnimation(.snappy) { icon = item.id } } label: {
+                        Group {
+                            if item.id == DebtIcon.letter {
+                                Text(String((trimmed.isEmpty ? "А" : trimmed).prefix(1)).uppercased())
+                                    .font(.system(size: 18, weight: .bold))
+                            } else {
+                                Image(systemName: item.symbol).font(.system(size: 18, weight: .semibold))
                             }
-                            .foregroundStyle(on ? color : Color.white.opacity(0.8))
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50)
-                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(on ? color.opacity(0.22) : Color.white.opacity(0.06)))
-                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .strokeBorder(on ? color : .clear, lineWidth: 2))
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(item.name)
-                        .accessibilityAddTraits(on ? .isSelected : [])
+                        .foregroundStyle(on ? color : Color.white.opacity(0.8))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(on ? color.opacity(0.22) : Color.white.opacity(0.06)))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(on ? color : .clear, lineWidth: 2))
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(item.name)
+                    .accessibilityAddTraits(on ? .isSelected : [])
                 }
-                .padding(12)
-                .card(22)
-                Text(icon == DebtIcon.letter ? "Первая буква имени, как у контакта"
-                     : (DebtIcon.all.first { $0.id == icon }?.name ?? ""))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
             }
+            .padding(12)
+            .card(24)
         }
     }
 }
