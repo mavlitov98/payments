@@ -1,10 +1,26 @@
 import SwiftUI
 
+/// Действие для экранов. Сравнивается по имени: замыкания сравнить нельзя,
+/// и без этого каждое обновление корня пересчитывало бы все разделы
+struct AppAction: Equatable {
+    let id: String
+    let run: () -> Void
+
+    init(id: String = "", run: @escaping () -> Void = {}) {
+        self.id = id
+        self.run = run
+    }
+
+    func callAsFunction() { run() }
+
+    static func == (a: AppAction, b: AppAction) -> Bool { a.id == b.id }
+}
+
 extension EnvironmentValues {
     /// Открыть «Настройки» (показываются поверх всех вкладок)
-    @Entry var showAppSettings: () -> Void = {}
+    @Entry var showAppSettings = AppAction()
     /// То же, что «+» на текущей вкладке
-    @Entry var addNew: () -> Void = {}
+    @Entry var addNew = AppAction()
 }
 
 /// Мелкий текст прямо на фоне темы: обычный серый на цветном фоне теряется

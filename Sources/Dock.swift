@@ -57,53 +57,44 @@ struct DockAction {
     let run: () -> Void
 }
 
-/// Нижняя панель: название только у открытого раздела, у остальных значки.
+/// Нижняя панель из системного стекла: название только у открытого раздела, у остальных значки.
 /// Подложка цвета темы переезжает к новому разделу, рядом отдельная кнопка «+»
 struct Dock: View {
-    let tab: AppTab
-    let select: (AppTab) -> Void
+    let sections: Sections
+    let calm: Bool
     /// Обычное нажатие на «+»
     let add: () -> Void
     /// Меню «+» по удержанию, первый пункт ближе всего к пальцу
     let menu: [DockAction]
 
-    @Environment(\.accessibilityReduceMotion) private var calm
     @Namespace private var space
     /// Сколько раз открывали раздел: от этого подпрыгивает его значок
     @State private var opened: [AppTab: Int] = [:]
 
-    /// Затемняем стекло фоном темы: текст под ним не спорит со значками
-    private var glass: Glass { .regular.tint(AppTheme.current.background.opacity(0.5)).interactive() }
-
-    /// Блик по краю: на тёмном фоне стекло без него теряется
-    private var rim: LinearGradient {
-        LinearGradient(stops: [.init(color: .white.opacity(0.5), location: 0),
-                               .init(color: .white.opacity(0.1), location: 0.35),
-                               .init(color: .white.opacity(0.06), location: 0.7),
-                               .init(color: .white.opacity(0.28), location: 1)],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
-
     var body: some View {
+        let tab = sections.tab
         HStack(spacing: 8) {
             HStack(spacing: 0) {
-                ForEach(AppTab.allCases) { item($0) }
+                ForEach(AppTab.allCases) { item($0, on: $0 == tab) }
+            }
+            .background {
+                // Одна подложка на всех: она едет целиком, а не растворяется в одном месте и проявляется в другом
+                Capsule()
+                    .fill(accentBlue)
+                    .matchedGeometryEffect(id: tab, in: space, isSource: false)
             }
             .padding(4)
             .frame(height: 62)
-            .glassEffect(glass, in: Capsule())
-            .overlay(Capsule().strokeBorder(rim, lineWidth: 0.8).allowsHitTesting(false))
+            .glassEffect(.regular.interactive(), in: Capsule())
 
             Image(systemName: "plus")
                 .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 62, height: 62)
-                .glassEffect(glass, in: Circle())
-                .overlay(Circle().strokeBorder(rim, lineWidth: 0.8).allowsHitTesting(false))
+                .glassEffect(.regular.interactive(), in: Circle())
                 .accessibilityHidden(true)
                 .overlay { AddButton(add: add, menu: menu) }
         }
-        .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
         .dynamicTypeSize(...DynamicTypeSize.large)
         .sensoryFeedback(.selection, trigger: tab)
         .onChange(of: tab) { _, new in
@@ -111,9 +102,8 @@ struct Dock: View {
         }
     }
 
-    private func item(_ t: AppTab) -> some View {
-        let on = t == tab
-        return Button { select(t) } label: {
+    private func item(_ t: AppTab, on: Bool) -> some View {
+        Button { sections.open(t, calm: calm) } label: {
             HStack(spacing: 6) {
                 Image(t.icon)
                     .renderingMode(.template)
@@ -130,23 +120,16 @@ struct Dock: View {
                     Text(t.title)
                         .font(.system(size: 13, weight: .semibold))
                         .fixedSize()
-                        .transition(.opacity.combined(with: .scale(scale: 0.7, anchor: .leading)))
+                        // Старое название гаснет сразу, чтобы два не накладывались
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.7, anchor: .leading)),
+                                                removal: .opacity.animation(.easeOut(duration: 0.08))))
                 }
             }
             .padding(.horizontal, on ? 14 : 0)
             .frame(maxWidth: on ? nil : .infinity)
             .frame(height: 54)
             .foregroundStyle(on ? AppTheme.current.onAccent : .white)
-            .background {
-                if on {
-                    Capsule()
-                        .fill(accentBlue)
-                        .overlay(Capsule().fill(LinearGradient(colors: [.white.opacity(0.22), .clear],
-                                                               startPoint: .top, endPoint: .center)))
-                        .overlay(Capsule().strokeBorder(.white.opacity(0.25), lineWidth: 0.6))
-                        .matchedGeometryEffect(id: "selected", in: space)
-                }
-            }
+            .matchedGeometryEffect(id: t, in: space)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

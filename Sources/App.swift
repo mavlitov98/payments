@@ -45,11 +45,10 @@ struct RootView: View {
     @Environment(\.accessibilityReduceMotion) private var calm
     @State private var expenseCategory: ExpenseCategory?
     @State private var debtGave = true
-    @State private var tab: AppTab = .payments
+    /// Здесь только передаём дальше: если прочитать раздел в body, при переходе пересчитаются все экраны
+    @State private var sections = Sections()
     /// Экраны, которые уже созданы: они живут дальше, чтобы помнить прокрутку и открытые страницы
     @State private var ready: Set<AppTab> = [.payments]
-    @State private var taps: [AppTab: Int] = [:]
-    @State private var swipe = SectionSwipe()
     @State private var filter = PaymentFilter.all
     @State private var month = Date.now.startOfMonth
     @State private var addPayment = false
@@ -68,15 +67,12 @@ struct RootView: View {
                 if ready.contains(t) { page(t) }
             }
         }
-        .gesture(SectionPan(swipe: swipe, tab: tab) { t in
-            ready.insert(t)
-            tab = t
-        })
+        .gesture(SectionPan(sections: sections))
         .overlay { dock }
         // Смена темы пересоздаёт экраны, чтобы все перекрасились
         .id(themeID)
         .tint(AppTheme.current.accent)
-        .environment(\.showAppSettings, { showSettings = true })
+        .environment(\.showAppSettings, AppAction(id: "settings") { showSettings = true })
         .sheet(isPresented: $addPayment) {
             PaymentEditor(payment: nil, suggestedMonth: month, suggestedDate: addPaymentDate, kind: addKind)
                 .tint(AppTheme.current.accent)
@@ -108,7 +104,7 @@ struct RootView: View {
             Ledger.migrateBalanceSnapshots(ctx)
             WidgetSync.applyPending(ctx)
             // Остальные экраны готовим заранее, чтобы первый переход был таким же плавным
-            try? await Task.sleep(for: .milliseconds(500))
+            try? await Task.sleep(for: .milliseconds(200))
             ready = Set(AppTab.allCases)
             await Reminders.requestAuthorization()
             Reminders.refresh(ctx)
@@ -134,14 +130,13 @@ struct RootView: View {
     /// Экран раздела. Скрытые стоят со своей стороны и въезжают оттуда при переходе
     private func page(_ t: AppTab) -> some View {
         screen(t)
-            .environment(\.tabTap, taps[t, default: 0])
-            .environment(\.addNew, { addNew(in: t) })
-            .onPreferenceChange(NestedPageKey.self) { [swipe] nested in
+            .environment(\.addNew, AppAction(id: t.title) { addNew(in: t) })
+            .onPreferenceChange(NestedPageKey.self) { [sections] nested in
                 MainActor.assumeIsolated {
-                    if nested { swipe.nested.insert(t) } else { swipe.nested.remove(t) }
+                    if nested { sections.nested.insert(t) } else { sections.nested.remove(t) }
                 }
             }
-            .modifier(SectionPlace(page: t, tab: tab, calm: calm, swipe: swipe))
+            .modifier(SectionPlace(page: t, calm: calm, sections: sections))
     }
 
     @ViewBuilder
@@ -160,7 +155,7 @@ struct RootView: View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
                 .allowsHitTesting(false)
-            Dock(tab: tab, select: open, add: { addNew(in: tab) }, menu: [
+            Dock(sections: sections, calm: calm, add: { addNew(in: sections.tab) }, menu: [
                 DockAction(title: "Расход", symbol: "basket") { newExpense(nil) },
                 DockAction(title: "Платёж", symbol: "calendar") { newPayment(.all) },
                 DockAction(title: "Кредит", symbol: "creditcard") { newPayment(.credits) },
@@ -173,21 +168,14 @@ struct RootView: View {
             .background(alignment: .bottom) {
                 // Содержимое гаснет к низу экрана, чтобы строки не читались сквозь стекло
                 LinearGradient(stops: [.init(color: AppTheme.current.background.opacity(0), location: 0),
-                                       .init(color: AppTheme.current.background.opacity(0.55), location: 0.55),
-                                       .init(color: AppTheme.current.background.opacity(0.9), location: 1)],
+                                       .init(color: AppTheme.current.background.opacity(0.4), location: 0.5),
+                                       .init(color: AppTheme.current.background.opacity(0.85), location: 1)],
                                startPoint: .top, endPoint: .bottom)
                     .frame(height: 130)
                     .allowsHitTesting(false)
             }
         }
         .ignoresSafeArea(.all, edges: .bottom)
-    }
-
-    private func open(_ t: AppTab) {
-        swipe.stop()
-        if t == tab { return taps[t, default: 0] += 1 }
-        ready.insert(t)
-        withAnimation(calm ? .easeInOut(duration: 0.2) : .spring(duration: 0.42, bounce: 0.24)) { tab = t }
     }
 
     /// Новая запись для раздела: кнопка «+» и кнопки пустых экранов
@@ -222,9 +210,8 @@ struct RootView: View {
         guard url.scheme == DeepLink.scheme else { return }
         let path = ([url.host ?? ""] + url.pathComponents.filter { $0 != "/" }).joined(separator: "/")
         func show(_ t: AppTab) {
-            swipe.stop()
             ready.insert(t)
-            tab = t
+            sections.show(t)
         }
         switch path {
         case "payments":
