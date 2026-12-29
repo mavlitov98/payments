@@ -151,9 +151,13 @@ struct DayBars: View {
     private func nearest(_ x: CGFloat) -> Int? {
         guard width > 0, !sums.isEmpty else { return nil }
         let step = width / CGFloat(sums.count)
-        let i = sums.indices.filter { sums[$0] > 0 }
-            .min { abs((CGFloat($0) + 0.5) * step - x) < abs((CGFloat($1) + 0.5) * step - x) }
-        return i.map { $0 + 1 }
+        var best: Int?
+        var gap = CGFloat.infinity
+        for i in sums.indices where sums[i] > 0 {
+            let away = abs((CGFloat(i) + 0.5) * step - x)
+            if away < gap { (best, gap) = (i + 1, away) }
+        }
+        return best
     }
 }
 

@@ -29,10 +29,12 @@ struct ExpensesView: View {
     }
     /// Категории месяца, от самой крупной
     private func categories(_ items: [Expense]) -> [ExpenseCategory] {
-        Dictionary(grouping: items, by: \.category)
-            .mapValues { $0.reduce(0) { $0 + $1.amount } }
-            .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.rawValue < $1.key.rawValue }
-            .map(\.key)
+        var sums: [ExpenseCategory: Double] = [:]
+        for e in items { sums[e.category, default: 0] += e.amount }
+        return sums.keys.sorted { (a: ExpenseCategory, b: ExpenseCategory) -> Bool in
+            let x = sums[a] ?? 0, y = sums[b] ?? 0
+            return x == y ? a.rawValue < b.rawValue : x > y
+        }
     }
     private func dayNumber(_ e: Expense) -> Int { Calendar.current.component(.day, from: e.date) }
     private func daySums(_ items: [Expense]) -> [Double] {
