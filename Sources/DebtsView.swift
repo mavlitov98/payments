@@ -14,6 +14,8 @@ let tookColor = Color(hex: 0x7EE2A0)   // взял — деньги пришли
 // MARK: - Вкладка «Долги»
 
 struct DebtsView: View {
+    @Environment(\.tabTap) private var tabTap
+    @State private var path = NavigationPath()
     @Environment(\.addNew) private var addNew
     @Environment(\.modelContext) private var ctx
     @Query(sort: \DebtPerson.name) private var people: [DebtPerson]
@@ -30,7 +32,7 @@ struct DebtsView: View {
         let toMeSum = owedToMe.reduce(0) { $0 + book.balance(of: $1) }
         let iOweSum = iOwe.reduce(0) { $0 - book.balance(of: $1) }
 
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     ScreenHeader(subtitle: people.isEmpty ? "Пока никого" : "\(people.count) в списке",
@@ -82,14 +84,16 @@ struct DebtsView: View {
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.bottom, 30)
+                .padding(.bottom, dockSpace)
             }
+            .rootScroll()
             .scrollIndicators(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .background(AppBackground())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: DebtPerson.self) { DebtPersonView(person: $0) }
         }
+        .onChange(of: tabTap) { path = NavigationPath() }
     }
 
     @ViewBuilder
@@ -310,7 +314,7 @@ struct DebtPersonView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 30)
+            .padding(.bottom, dockSpace)
             .animation(.snappy, value: list.count)
         }
         .scrollIndicators(.hidden)
@@ -1011,6 +1015,7 @@ struct PersonLookPicker: View {
     let name: String
     @Binding var icon: String
     @Binding var colorIndex: Int
+    var icons: [DebtIcon] = DebtIcon.all
 
     private var color: Color { DebtAvatar.color(name: name, index: colorIndex) }
     private var trimmed: String { name }
@@ -1037,7 +1042,7 @@ struct PersonLookPicker: View {
             .card(24)
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
-                ForEach(DebtIcon.all) { item in
+                ForEach(icons) { item in
                     let on = item.id == icon
                     Button { withAnimation(.snappy) { icon = item.id } } label: {
                         Group {

@@ -1,21 +1,19 @@
 import SwiftUI
 import SwiftData
 
-/// Разделы вкладки «Расходы»
-enum MoneySection: CaseIterable {
-    case expenses, savings
-    var title: String { self == .expenses ? "Траты" : "Накопления" }
-}
-
 struct ExpensesView: View {
     @Environment(\.modelContext) private var ctx
     @Environment(\.addNew) private var addNew
     @Query(sort: \Expense.date, order: .reverse) private var all: [Expense]
-    @Query private var goals: [Goal]
-    @Query private var goalEntries: [GoalEntry]
+    @Query private var visits: [ServiceVisit]
     @Binding var month: Date
-    @Binding var section: MoneySection
     @State private var editing: Expense?
+    @State private var editingVisit: ServiceVisit?
+
+    /// Трата за обслуживание машины открывается вместе с работами и пробегом
+    private func edit(_ e: Expense) {
+        if let visit = visits.first(where: { $0.expenseID == e.id }) { editingVisit = visit } else { editing = e }
+    }
 
     private var items: [Expense] {
         all.filter { Calendar.current.isDate($0.date, equalTo: month, toGranularity: .month) }
@@ -46,42 +44,19 @@ struct ExpensesView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    ZStack(alignment: .topLeading) {
-                        if section == .savings {
-                            ScreenHeader(subtitle: goals.isEmpty ? "Пока без целей" : "Всего \(saved.rubWhole)",
-                                         title: "Накопления")
-                        } else {
-                            ScreenHeader(subtitle: month.monthTitle, title: "Расходы", month: $month)
-                        }
-                    }
-                    ThemeSegmented(selection: $section,
-                                   options: MoneySection.allCases.map { (value: $0, title: $0.title) })
-                    // Разделы сменяют друг друга на одном месте, поэтому лежат в ZStack
-                    ZStack(alignment: .topLeading) {
-                        if section == .savings {
-                            SavingsContent()
-                                .transition(.offset(x: 36).combined(with: .opacity))
-                        } else {
-                            expenses
-                                .transition(.offset(x: -36).combined(with: .opacity))
-                        }
-                    }
+                    ScreenHeader(subtitle: month.monthTitle, title: "Расходы", month: $month)
+                    expenses
                 }
                 .padding(.horizontal, 20)
-                .padding(.bottom, 30)
+                .padding(.bottom, dockSpace)
             }
+            .rootScroll()
             .scrollIndicators(.hidden)
             .background(AppBackground())
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: Goal.self) { GoalDetailView(goal: $0) }
         }
         .sheet(item: $editing) { ExpenseEditor(expense: $0) }
-    }
-
-    /// Отложено на незакрытые цели
-    private var saved: Double {
-        let open = Set(goals.filter { $0.closedAt == nil }.map(\.id))
-        return max(0, goalEntries.filter { open.contains($0.goalID) }.reduce(0) { $0 + $1.amount })
+        .sheet(item: $editingVisit) { VisitEditor(visit: $0, main: nil) }
     }
 
     private var expenses: some View {
@@ -100,9 +75,9 @@ struct ExpensesView: View {
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
                             .contentShape(Rectangle())
-                            .onTapGesture { editing = e }
+                            .onTapGesture { edit(e) }
                             .contextMenu {
-                                Button { editing = e } label: { Label("Изменить", systemImage: "pencil") }
+                                Button { edit(e) } label: { Label("Изменить", systemImage: "pencil") }
                                 Button(role: .destructive) {
                                     withAnimation { ctx.delete(e) }
                                 } label: { Label("Удалить", systemImage: "trash") }
@@ -121,14 +96,14 @@ struct ExpensesView: View {
             EmptyScreen(icon: Image("EmptyExpenses"),
                         title: "В \(month.monthPrepositional) трат нет",
                         text: "Запиши первую, и здесь появится, на что уходят деньги",
-                        button: "Записать расход", reserved: 216) { addNew() }
+                        button: "Записать расход") { addNew() }
         } else {
             let future = month > current
             EmptyScreen(icon: Image("EmptyExpenses"),
                         title: future ? "\(month.monthName) ещё не начался" : "В \(month.monthPrepositional) трат нет",
                         text: future ? "Здесь будут траты за этот месяц" : "За этот месяц ничего не записано",
                         button: "Вернуться в \(current.monthName.lowercased())",
-                        prominent: false, reserved: 216) {
+                        prominent: false) {
                 withAnimation(.snappy) { month = current }
             }
         }
@@ -186,13 +161,17 @@ struct ExpensesView: View {
 struct ExpenseRow: View {
     let expense: Expense
 
+    private var details: String {
+        [expense.odometer?.km ?? "", expense.note].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             SymbolTile(symbol: expense.category.symbol, color: expense.category.color, size: 40)
             VStack(alignment: .leading, spacing: 3) {
                 Text(expense.category.title).font(.body.weight(.medium))
-                if !expense.note.isEmpty {
-                    Text(expense.note)
+                if !details.isEmpty {
+                    Text(details)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -221,6 +200,9 @@ struct ExpenseEditor: View {
     @State private var note: String
     /// Категория выбрана вручную (или в виджете): по комментарию больше не подбираем
     @State private var categoryByHand: Bool
+    @State private var km: String
+    /// Пробег до этой заправки: от него считается «+460 км»
+    @State private var lastKm: Double?
     @State private var frequent: [ExpenseCategory] = []
     @State private var showAll = false
     @State private var confirmDelete = false
@@ -232,6 +214,7 @@ struct ExpenseEditor: View {
         _date = State(initialValue: expense?.date ?? .now)
         _note = State(initialValue: expense?.note ?? "")
         _categoryByHand = State(initialValue: expense != nil || category != nil)
+        _km = State(initialValue: expense?.odometer.map(amountText) ?? "")
     }
 
     var body: some View {
@@ -243,6 +226,14 @@ struct ExpenseEditor: View {
                     AmountField(text: $amount, color: moneyOut, autofocus: expense == nil).amountHeader()
                 }
                 .glassRows()
+
+                if category == .fuel {
+                    Section {
+                        NumberRow(title: "Пробег", placeholder: lastKm?.rubWholeNumber ?? "0", text: $km, unit: "км",
+                                  note: kmNote.text, noteColor: kmNote.color)
+                    }
+                    .glassRows()
+                }
 
                 Section {
                     TextField("Комментарий", text: $note)
@@ -277,6 +268,7 @@ struct ExpenseEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 if frequent.isEmpty { frequent = loadFrequent() }
+                loadLastKm()
             }
             .onChange(of: note) { _, new in
                 guard !categoryByHand, let raw = IconGuess.expense(for: new),
@@ -302,6 +294,19 @@ struct ExpenseEditor: View {
                 }
             }
         }
+    }
+
+    /// Сколько проехали с прошлой записи. Меньше прошлого — похоже на опечатку
+    private var kmNote: (text: String, color: Color) {
+        guard let value = parseAmount(km), let lastKm, value != lastKm else { return ("", accentBlue) }
+        let diff = value - lastKm
+        return ((diff > 0 ? "+" : "−") + abs(diff).km, diff > 0 ? accentBlue : attention)
+    }
+
+    private func loadLastKm() {
+        // Своё показание не считаем: иначе правка сравнивалась бы сама с собой
+        let before = CarBook.load(ctx).odometer.readings.filter { $0.date < (expense?.date ?? .distantFuture) }
+        lastKm = before.last?.km
     }
 
     /// Девять частых категорий и «Все»: помещаются над клавиатурой
@@ -354,13 +359,23 @@ struct ExpenseEditor: View {
     private func save() {
         guard let value = parseAmount(amount) else { return }
         let text = note.trimmingCharacters(in: .whitespaces)
+        let odometer = category == .fuel ? parseAmount(km) : nil
+        let mileageChanged = odometer != expense?.odometer
         if let e = expense {
             e.amount = value
             e.categoryRaw = category.rawValue
             e.date = date
             e.note = text
+            e.odometer = odometer
         } else {
-            ctx.insert(Expense(amount: value, date: date, category: category, note: text))
+            let e = Expense(amount: value, date: date, category: category, note: text)
+            e.odometer = odometer
+            ctx.insert(e)
+        }
+        // От пробега зависят сроки обслуживания
+        if mileageChanged {
+            try? ctx.save()
+            Reminders.refresh(ctx)
         }
         dismiss()
     }

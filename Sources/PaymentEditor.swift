@@ -18,6 +18,8 @@ struct PaymentEditor: View {
     /// Последний платёж; nil — бессрочно
     @State private var endDate: Date?
     @State private var remind: Int
+    /// Конец пробного периода подписки: в этот день спишут первый платёж
+    @State private var trialEnd: Date?
     @State private var pinned: UUID?
     @State private var icon: String
     @State private var image: Data?
@@ -29,9 +31,12 @@ struct PaymentEditor: View {
     @State private var balanceText: String
     private let initialBalanceText: String
     private let defaultIcon: String
+    private let kind: PaymentFilter
 
-    init(payment: Payment?, suggestedMonth: Date, suggestedDate: Date? = nil, asCredit: Bool = false) {
+    init(payment: Payment?, suggestedMonth: Date, suggestedDate: Date? = nil, kind: PaymentFilter = .all) {
         self.payment = payment
+        self.kind = kind
+        _trialEnd = State(initialValue: payment?.trialEnd)
         let defaultDate: Date = {
             if let suggestedDate { return suggestedDate.noon }
             if Calendar.current.isDate(suggestedMonth, equalTo: .now, toGranularity: .month) { return Date.now.noon }
@@ -45,10 +50,10 @@ struct PaymentEditor: View {
         let bal = payment?.balanceOverride.map { amountText(($0 * 100).rounded() / 100) } ?? ""
         _balanceText = State(initialValue: bal)
         initialBalanceText = bal
-        _endDate = State(initialValue: payment == nil && asCredit ? Self.yearAfter(defaultDate) : payment?.endDate)
+        _endDate = State(initialValue: payment == nil && kind == .credits ? Self.yearAfter(defaultDate) : payment?.endDate)
         _remind = State(initialValue: payment?.remindDaysBefore ?? Reminders.defaultRemindDays)
         _pinned = State(initialValue: payment?.pinnedIncomeID)
-        defaultIcon = asCredit ? "cat:credit" : "cat:other"
+        defaultIcon = kind == .credits ? "cat:credit" : kind == .subscriptions ? "cat:subscription" : "cat:other"
         _icon = State(initialValue: payment?.icon ?? defaultIcon)
         _iconByHand = State(initialValue: payment != nil)
         _image = State(initialValue: payment?.customImage)
@@ -60,6 +65,18 @@ struct PaymentEditor: View {
 
     /// Платёж с датой окончания — кредит: у него есть ставка и остаток
     private var isCredit: Bool { repeats == .monthly && endDate != nil }
+
+    /// Создан или открыт как подписка: срока окончания у неё нет
+    private var marked: Bool { payment?.markedSubscription ?? (kind == .subscriptions) }
+
+    private var isSubscription: Bool {
+        repeats != .once && endDate == nil && (marked || icon == "cat:subscription")
+    }
+
+    private var screenTitle: String {
+        if isSubscription { return payment == nil ? "Новая подписка" : "Подписка" }
+        return payment == nil ? (kind == .credits ? "Новый кредит" : "Новый платёж") : "Платёж"
+    }
 
     private var canSave: Bool {
         !title.trimmingCharacters(in: .whitespaces).isEmpty && parseAmount(amount) != nil
@@ -101,7 +118,11 @@ struct PaymentEditor: View {
                     DateRow(title: "Дата", date: $date)
                     MenuRow(title: "Повтор", selection: $repeats.animation(.snappy),
                             options: [(.once, "Не повторять"), (.monthly, "Каждый месяц"), (.yearly, "Каждый год")])
-                    if repeats == .monthly {
+                    if isSubscription {
+                        OptionalDateRow(title: "Пробный до", emptyTitle: "Нет", date: $trialEnd.animation(.snappy),
+                                        from: .now, suggested: .now)
+                    }
+                    if repeats == .monthly && !marked {
                         OptionalDateRow(title: "Дата окончания", emptyTitle: "Бессрочно", date: $endDate,
                                         from: date, suggested: Self.yearAfter(date))
                     }
@@ -138,7 +159,7 @@ struct PaymentEditor: View {
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background(AppBackground())
-            .navigationTitle(payment == nil ? "Новый платёж" : "Платёж")
+            .navigationTitle(screenTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -157,7 +178,12 @@ struct PaymentEditor: View {
                 let guess = IconGuess.icon(for: new) ?? defaultIcon
                 if guess != icon { withAnimation(.snappy) { icon = guess } }
             }
+            .onChange(of: trialEnd) { _, new in
+                // Первый раз спишут, когда кончится пробный период
+                if let new { date = new }
+            }
             .onChange(of: date) { _, new in
+                if let trial = trialEnd, !Calendar.current.isDate(trial, inSameDayAs: new) { trialEnd = nil }
                 // Первый платёж не может быть позже последнего
                 if let end = endDate, Period.of(end) < Period.of(new) { endDate = Self.yearAfter(new) }
             }
@@ -180,7 +206,13 @@ struct PaymentEditor: View {
         let rate = end == nil ? 0 : (parseNumber(rateText) ?? 0)
         let balanceChanged = parseAmount(balanceText) != parseAmount(initialBalanceText)
         let manualBalance = end == nil ? nil : parseAmount(balanceText)
+        let trial = isSubscription ? trialEnd?.noon : nil
         if let p = payment {
+            if isSubscription, value != p.amount {
+                p.previousAmount = value > p.amount ? p.amount : nil
+                p.priceChangedAt = value > p.amount ? .now : nil
+            }
+            p.trialEnd = trial
             p.interestRate = rate
             if end == nil {
                 p.balanceOverride = nil
@@ -209,6 +241,8 @@ struct PaymentEditor: View {
             let p = Payment(title: name, amount: value, dueDate: date, isMonthly: monthly, endDate: end,
                             remindDaysBefore: remind, icon: icon, customImage: img)
             p.isYearly = repeats == .yearly
+            p.markedSubscription = kind == .subscriptions && isSubscription
+            p.trialEnd = trial
             p.pinnedIncomeID = pinned
             p.interestRate = rate
             p.balanceOverride = manualBalance

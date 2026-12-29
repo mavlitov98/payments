@@ -1,7 +1,8 @@
 import SwiftUI
 import SwiftData
 
-struct CreditsView: View {
+/// Кредиты внутри «Платежей»: сводка, карточки и закрытые
+struct CreditsContent: View {
     @Environment(\.addNew) private var addNew
     @Query(sort: \Payment.dueDate) private var payments: [Payment]
     @Query private var records: [PaymentRecord]
@@ -14,55 +15,40 @@ struct CreditsView: View {
         let closed = payments.filter(\.isCredit)
             .filter { $0.remainingCount(paid: ledger.paidCount($0)) == 0 }
 
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    ScreenHeader(subtitle: credits.isEmpty ? "Нет активных" : "\(credits.count) \(ruCredits(credits.count))",
-                                 title: "Кредиты")
-
-                    if credits.isEmpty {
-                        EmptyScreen(icon: Image("EmptyCredits"),
-                                    title: closed.isEmpty ? "Кредитов нет" : "Все кредиты закрыты",
-                                    text: closed.isEmpty ? "Добавь первый, чтобы видеть остаток и срок"
-                                                         : "Если появится новый, добавь его сюда",
-                                    button: "Добавить кредит",
-                                    fills: closed.isEmpty) { addNew() }
-                    } else {
-                        CreditsSummary(credits: credits, ledger: ledger)
-                        ForEach(credits) { p in
-                            NavigationLink(value: p) {
-                                CreditCard(payment: p, paid: ledger.paidCount(p))
-                            }
-                            .buttonStyle(.plain)
-                        }
+        VStack(alignment: .leading, spacing: 22) {
+            if credits.isEmpty {
+                EmptyScreen(icon: Image("EmptyCredits"),
+                            title: closed.isEmpty ? "Кредитов нет" : "Все кредиты закрыты",
+                            text: closed.isEmpty ? "Добавь первый, чтобы видеть остаток и срок"
+                                                 : "Если появится новый, добавь его сюда",
+                            button: "Добавить кредит",
+                            fills: closed.isEmpty, reserved: 216) { addNew() }
+            } else {
+                CreditsSummary(credits: credits, ledger: ledger)
+                ForEach(credits) { p in
+                    NavigationLink(value: p) {
+                        CreditCard(payment: p, paid: ledger.paidCount(p))
                     }
+                    .buttonStyle(.plain)
+                }
+            }
 
-                    if !closed.isEmpty {
-                        GlassSection(title: "Закрытые") {
-                            ForEach(Array(closed.enumerated()), id: \.element.id) { i, p in
-                                if i > 0 { RowDivider() }
-                                HStack(spacing: 12) {
-                                    PaymentIcon(icon: p.icon, image: p.customImage, size: 36)
-                                    Text(p.title).font(.body.weight(.medium))
-                                    Spacer()
-                                    Label("выплачен", systemImage: "checkmark.seal.fill")
-                                        .font(.footnote.weight(.semibold))
-                                        .foregroundStyle(.green)
-                                }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
-                            }
+            if !closed.isEmpty {
+                GlassSection(title: "Закрытые") {
+                    ForEach(Array(closed.enumerated()), id: \.element.id) { i, p in
+                        if i > 0 { RowDivider() }
+                        HStack(spacing: 12) {
+                            PaymentIcon(icon: p.icon, image: p.customImage, size: 36)
+                            Text(p.title).font(.body.weight(.medium))
+                            Spacer()
+                            Label("выплачен", systemImage: "checkmark.seal.fill")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.green)
                         }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 30)
-            }
-            .scrollIndicators(.hidden)
-            .background(AppBackground())
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: Payment.self) { p in
-                CreditDetailView(payment: p)
             }
         }
     }
@@ -255,7 +241,7 @@ struct CreditDetailView: View {
                 calculator(balance: balance, n: n, base: base, extra: extra)
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 30)
+            .padding(.bottom, dockSpace)
             .animation(.snappy, value: mode)
             .animation(.snappy, value: regular)
         }

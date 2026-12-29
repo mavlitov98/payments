@@ -47,6 +47,12 @@ enum Reminders {
                 var body = "\(p.title): \(o.amount.rub), срок \(o.date.dayMonth)"
                 if let progress = o.progress { body += "\nПлатёж \(progress)" }
                 content.body = body
+                // Последний шанс отказаться от подписки, пока не списали
+                if let trial = p.trialEnd, cal.isDate(trial, inSameDayAs: o.date) {
+                    content.title = p.remindDaysBefore == 0 ? "Сегодня кончается пробный период"
+                        : p.remindDaysBefore == 1 ? "Завтра кончится пробный период" : "Скоро кончится пробный период"
+                    content.body = "\(p.title): спишут \(o.amount.rub) \(o.date.dayMonth)"
+                }
                 content.sound = .default
 
                 let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
@@ -70,6 +76,25 @@ enum Reminders {
             content.sound = .default
             let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
             center.add(UNNotificationRequest(identifier: "debt-\(p.id.uuidString)", content: content,
+                                             trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
+        }
+
+        // Обслуживание машины: за неделю до срока, а если неделя уже идёт — в сам день
+        let car = CarBook.load(ctx)
+        for item in car.items {
+            let state = car.due(item)
+            guard !state.isOverdue, let due = state.date else { continue }
+            let early = cal.date(byAdding: .day, value: -7, to: due) ?? due
+            guard let fire = [early, due]
+                .compactMap({ cal.date(bySettingHour: hour, minute: 0, second: 0, of: $0) })
+                .first(where: { $0 > Date() }) else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = "Авто: \(item.name)"
+            let byCalendar = due == state.calendarDate
+            content.body = byCalendar ? "Срок \(due.dayMonth)" : "Пробег подойдёт около \(due.dayMonth)"
+            content.sound = .default
+            let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+            center.add(UNNotificationRequest(identifier: "car-\(item.id.uuidString)", content: content,
                                              trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
         }
 

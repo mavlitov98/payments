@@ -16,6 +16,10 @@ struct BackupFile: Codable {
     /// nil — копия сделана до появления накоплений
     var goals: [GoalDTO]?
     var goalEntries: [GoalEntryDTO]?
+    /// nil — копия сделана до появления раздела «Авто»
+    var cars: [CarDTO]?
+    var serviceItems: [ServiceItemDTO]?
+    var serviceVisits: [ServiceVisitDTO]?
     var settings = SettingsDTO()
 
     struct PaymentDTO: Codable {
@@ -23,10 +27,11 @@ struct BackupFile: Codable {
         var endDate: Date?, remindDaysBefore: Int, icon: String, customImage: Data?, createdAt: Date
         var pinnedIncomeID: UUID?, interestRate: Double, balanceOverride: Double?, balanceAtPaidCount: Int
         var isYearly: Bool?
+        var markedSubscription: Bool?, trialEnd: Date?, previousAmount: Double?, priceChangedAt: Date?
     }
     struct RecordDTO: Codable { var id: UUID, paymentID: UUID, period: Int, amount: Double, paidAt: Date }
     struct IncomeDTO: Codable { var id: UUID, name: String, day: Int, amount: Double, reserve: Double, createdAt: Date, onceDate: Date? }
-    struct ExpenseDTO: Codable { var id: UUID, amount: Double, date: Date, categoryRaw: String, note: String }
+    struct ExpenseDTO: Codable { var id: UUID, amount: Double, date: Date, categoryRaw: String, note: String, odometer: Double? }
     struct PersonDTO: Codable { var id: UUID, name: String, isObject: Bool, createdAt: Date, icon: String?, colorIndex: Int? }
     struct DebtDTO: Codable {
         var id: UUID, personID: UUID, amount: Double, gave: Bool, isReturn: Bool, date: Date, note: String
@@ -40,6 +45,17 @@ struct BackupFile: Codable {
     struct GoalEntryDTO: Codable {
         var id: UUID, goalID: UUID, amount: Double, date: Date, isInitial: Bool, slotKey: String
         var isExtra: Bool?
+    }
+    struct CarDTO: Codable {
+        var id: UUID, name: String, plate: String, year: Int, vin: String
+        var odometer: Double, odometerDate: Date, createdAt: Date
+    }
+    struct ServiceItemDTO: Codable {
+        var id: UUID, name: String, symbol: String, colorIndex: Int, preset: String
+        var everyKm: Double, everyMonths: Int, startKm: Double?, startDate: Date?, createdAt: Date
+    }
+    struct ServiceVisitDTO: Codable {
+        var id: UUID, date: Date, odometer: Double?, amount: Double, note: String, expenseID: UUID?, works: String
     }
     struct SettingsDTO: Codable {
         var theme: String?
@@ -64,6 +80,7 @@ enum Backup {
             (try? ctx.fetchCount(FetchDescriptor<T>())) ?? 0 == 0
         }
         return none(Payment.self) && none(Income.self) && none(Expense.self) && none(DebtPerson.self) && none(Goal.self)
+            && none(Car.self)
     }
 
     static func make(_ ctx: ModelContext) throws -> Data {
@@ -74,7 +91,8 @@ enum Backup {
                   icon: $0.icon, customImage: $0.customImage, createdAt: $0.createdAt,
                   pinnedIncomeID: $0.pinnedIncomeID, interestRate: $0.interestRate,
                   balanceOverride: $0.balanceOverride, balanceAtPaidCount: $0.balanceAtPaidCount,
-                  isYearly: $0.isYearly)
+                  isYearly: $0.isYearly, markedSubscription: $0.markedSubscription, trialEnd: $0.trialEnd,
+                  previousAmount: $0.previousAmount, priceChangedAt: $0.priceChangedAt)
         }
         f.records = all(ctx, PaymentRecord.self).map {
             .init(id: $0.id, paymentID: $0.paymentID, period: $0.period, amount: $0.amount, paidAt: $0.paidAt)
@@ -84,7 +102,8 @@ enum Backup {
                   onceDate: $0.onceDate)
         }
         f.expenses = all(ctx, Expense.self).map {
-            .init(id: $0.id, amount: $0.amount, date: $0.date, categoryRaw: $0.categoryRaw, note: $0.note)
+            .init(id: $0.id, amount: $0.amount, date: $0.date, categoryRaw: $0.categoryRaw, note: $0.note,
+                  odometer: $0.odometer)
         }
         f.people = all(ctx, DebtPerson.self).map {
             .init(id: $0.id, name: $0.name, isObject: $0.isObject, createdAt: $0.createdAt, icon: $0.icon, colorIndex: $0.colorIndex)
@@ -102,6 +121,19 @@ enum Backup {
         f.goalEntries = all(ctx, GoalEntry.self).map {
             .init(id: $0.id, goalID: $0.goalID, amount: $0.amount, date: $0.date,
                   isInitial: $0.isInitial, slotKey: $0.slotKey, isExtra: $0.isExtra)
+        }
+        f.cars = all(ctx, Car.self).map {
+            .init(id: $0.id, name: $0.name, plate: $0.plate, year: $0.year, vin: $0.vin,
+                  odometer: $0.odometer, odometerDate: $0.odometerDate, createdAt: $0.createdAt)
+        }
+        f.serviceItems = all(ctx, ServiceItem.self).map {
+            .init(id: $0.id, name: $0.name, symbol: $0.symbol, colorIndex: $0.colorIndex, preset: $0.preset,
+                  everyKm: $0.everyKm, everyMonths: $0.everyMonths, startKm: $0.startKm, startDate: $0.startDate,
+                  createdAt: $0.createdAt)
+        }
+        f.serviceVisits = all(ctx, ServiceVisit.self).map {
+            .init(id: $0.id, date: $0.date, odometer: $0.odometer, amount: $0.amount, note: $0.note,
+                  expenseID: $0.expenseID, works: $0.worksRaw)
         }
         let d = UserDefaults.standard
         f.settings = .init(theme: d.string(forKey: AppTheme.storageKey),
@@ -135,6 +167,9 @@ enum Backup {
         try ctx.delete(model: DebtEntry.self)
         try ctx.delete(model: Goal.self)
         try ctx.delete(model: GoalEntry.self)
+        try ctx.delete(model: Car.self)
+        try ctx.delete(model: ServiceItem.self)
+        try ctx.delete(model: ServiceVisit.self)
 
         for x in f.payments {
             let p = Payment(title: x.title, amount: x.amount, dueDate: x.dueDate, isMonthly: x.isMonthly,
@@ -144,6 +179,10 @@ enum Backup {
             p.dueDate = x.dueDate
             p.anchorDay = x.anchorDay
             p.isYearly = x.isYearly ?? false
+            p.markedSubscription = x.markedSubscription ?? false
+            p.trialEnd = x.trialEnd
+            p.previousAmount = x.previousAmount
+            p.priceChangedAt = x.priceChangedAt
             p.createdAt = x.createdAt
             p.pinnedIncomeID = x.pinnedIncomeID
             p.interestRate = x.interestRate
@@ -169,6 +208,7 @@ enum Backup {
                             note: x.note)
             e.id = x.id
             e.categoryRaw = x.categoryRaw
+            e.odometer = x.odometer
             ctx.insert(e)
         }
         for x in f.people {
@@ -206,6 +246,37 @@ enum Backup {
                               isExtra: x.isExtra ?? false)
             e.id = x.id
             ctx.insert(e)
+        }
+        for x in f.cars ?? [] {
+            let c = Car(name: x.name)
+            c.id = x.id
+            c.plate = x.plate
+            c.year = x.year
+            c.vin = x.vin
+            c.odometer = x.odometer
+            c.odometerDate = x.odometerDate
+            c.createdAt = x.createdAt
+            ctx.insert(c)
+        }
+        for x in f.serviceItems ?? [] {
+            let i = ServiceItem(name: x.name, symbol: x.symbol, colorIndex: x.colorIndex, preset: x.preset)
+            i.id = x.id
+            i.everyKm = x.everyKm
+            i.everyMonths = x.everyMonths
+            i.startKm = x.startKm
+            i.startDate = x.startDate
+            i.createdAt = x.createdAt
+            ctx.insert(i)
+        }
+        for x in f.serviceVisits ?? [] {
+            let v = ServiceVisit(date: x.date, works: [])
+            v.id = x.id
+            v.odometer = x.odometer
+            v.amount = x.amount
+            v.note = x.note
+            v.expenseID = x.expenseID
+            v.worksRaw = x.works
+            ctx.insert(v)
         }
         try ctx.save()
 

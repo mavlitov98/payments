@@ -79,6 +79,7 @@ struct OptionalDateRow: View {
     let from: Date
     /// На каком месяце открыть календарь, если дата ещё не выбрана
     let suggested: Date
+    var until: Date? = nil
     @State private var open = false
 
     var body: some View {
@@ -88,7 +89,7 @@ struct OptionalDateRow: View {
         } label: { ValueRow(title: title, value: date?.dayMonthSmart ?? emptyTitle) }
             .buttonStyle(.plain)
             .sheet(isPresented: $open) {
-                CalendarSheet(title: title, selected: date, shown: date ?? suggested, from: from,
+                CalendarSheet(title: title, selected: date, shown: date ?? suggested, from: from, until: until,
                               emptyTitle: emptyTitle) { day in
                     withAnimation(.snappy) { date = day }
                 }
@@ -213,11 +214,23 @@ struct NumberRow: View {
     var placeholder: String = "0"
     @Binding var text: String
     let unit: String
+    /// Рядом с названием: например, «+460 км» с прошлой заправки
+    var note: String = ""
+    var noteColor: Color = accentBlue
     @FocusState private var focused: Bool
 
     var body: some View {
         HStack(spacing: 5) {
             Text(title)
+            if !note.isEmpty {
+                Text(note)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(noteColor)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .padding(.leading, 5)
+                    .fixedSize()
+            }
             Spacer(minLength: 12)
             TextField(placeholder, text: $text)
                 .keyboardType(.decimalPad)
@@ -237,6 +250,33 @@ struct NumberRow: View {
             let g = groupedAmount(new)
             if g != new { text = g }
         }
+    }
+}
+
+/// Текст в строке: ввод справа, нажать можно в любом месте строки
+struct TextRow: View {
+    let title: String
+    var placeholder: String = "не указан"
+    @Binding var text: String
+    var keyboard: UIKeyboardType = .default
+    /// Всё заглавными: госномер, VIN
+    var capitals = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(title)
+            TextField(placeholder, text: $text)
+                .keyboardType(keyboard)
+                .textInputAutocapitalization(capitals ? .characters : .sentences)
+                .autocorrectionDisabled()
+                .multilineTextAlignment(.trailing)
+                .focused($focused)
+                .accessibilityLabel(title)
+        }
+        .frame(minHeight: 32)
+        .contentShape(Rectangle())
+        .onTapGesture { focused = true }
     }
 }
 

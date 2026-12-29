@@ -11,7 +11,39 @@ private struct DepositDraft: Identifiable {
     var entry: GoalEntry?
 }
 
-// MARK: - Раздел «Накопления»
+// MARK: - Раздел «Цели»
+
+struct GoalsView: View {
+    @Environment(\.tabTap) private var tabTap
+    @Query private var goals: [Goal]
+    @Query private var entries: [GoalEntry]
+    @State private var path = NavigationPath()
+
+    /// Отложено на незакрытые цели
+    private var saved: Double {
+        let open = Set(goals.filter { $0.closedAt == nil }.map(\.id))
+        return max(0, entries.filter { open.contains($0.goalID) }.reduce(0) { $0 + $1.amount })
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    ScreenHeader(subtitle: goals.isEmpty ? "Пока без целей" : "Всего \(saved.rubWhole)", title: "Цели")
+                    SavingsContent()
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, dockSpace)
+            }
+            .rootScroll()
+            .scrollIndicators(.hidden)
+            .background(AppBackground())
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: Goal.self) { GoalDetailView(goal: $0) }
+        }
+        .onChange(of: tabTap) { path = NavigationPath() }
+    }
+}
 
 struct SavingsContent: View {
     @Environment(\.modelContext) private var ctx
@@ -41,8 +73,7 @@ struct SavingsContent: View {
                             title: book.closed.isEmpty ? "На что копим?" : "Все цели куплены",
                             text: "Добавь цель с фото и ссылкой, а я посчитаю, сколько откладывать и когда накопится",
                             button: "Добавить цель",
-                            fills: book.closed.isEmpty,
-                            reserved: 216) { addNew() }
+                            fills: book.closed.isEmpty) { addNew() }
             } else {
                 if !book.hasIncomes {
                     IncomePromptCard(text: "Посчитаю, сколько откладывать и когда накопится") { showIncomes = true }
@@ -316,7 +347,7 @@ struct GoalDetailView: View {
                 if !list.isEmpty { history(list) }
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 30)
+            .padding(.bottom, dockSpace)
             .animation(.snappy, value: list.count)
             .animation(.snappy, value: goal.priorityRaw)
             .animation(.snappy, value: goal.closedAt)

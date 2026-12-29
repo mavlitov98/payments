@@ -32,6 +32,14 @@ final class Payment {
     /// Сколько платежей было отмечено оплаченными, когда вводили остаток
     var balanceAtPaidCount: Int = 0
 
+    /// Создан как подписка: остаётся в «Подписках» с любым значком
+    var markedSubscription: Bool = false
+    /// Когда кончится пробный период; nil — его нет
+    var trialEnd: Date?
+    /// Прошлая цена подписки и когда она выросла
+    var previousAmount: Double?
+    var priceChangedAt: Date?
+
     // Устаревшие поля первой версии — нужны только для миграции
     var paidAt: Date?
     var spawnedNext: Bool = false
@@ -110,6 +118,8 @@ final class Expense {
     var date: Date = Date()
     var categoryRaw: String = "other"
     var note: String = ""
+    /// Пробег на заправке; nil — не записан
+    var odometer: Double?
 
     init(amount: Double, date: Date, category: ExpenseCategory, note: String) {
         self.amount = amount

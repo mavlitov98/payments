@@ -139,6 +139,8 @@ struct GlassSection<Content: View>: View {
     /// Заполненность (0…1) — тонкая полоса под заголовком; nil — без полосы
     var progress: Double? = nil
     var progressColor: Color = accentBlue
+    /// Кнопка «+» справа в заголовке
+    var add: (() -> Void)? = nil
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -174,6 +176,21 @@ struct GlassSection<Content: View>: View {
             VStack(spacing: 0) { content }
                 .padding(.vertical, 4)
         }
+        .overlay(alignment: .topTrailing) {
+            if let add {
+                Button(action: add) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 15, weight: .bold))
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(.white.opacity(0.12)))
+                        .frame(width: 50, height: 50)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 3)
+                .accessibilityLabel("Добавить")
+            }
+        }
         .card(26)
     }
 }
@@ -208,7 +225,7 @@ struct EmptyScreen: View {
             .padding(.vertical, 32)
             .card(28)
         if fills {
-            block.containerRelativeFrame(.vertical) { height, _ in max(340, height - reserved) }
+            block.containerRelativeFrame(.vertical) { height, _ in max(340, height - reserved - dockSpace + 30) }
         } else {
             block
         }
@@ -258,6 +275,8 @@ struct EmptyScreen: View {
 struct SelectableTile<Tile: View>: View {
     let selected: Bool
     let label: String
+    /// Подпись в две строки — для длинных названий, плитки при этом шире
+    var lines = 1
     @ViewBuilder let tile: Tile
 
     var body: some View {
@@ -287,9 +306,10 @@ struct SelectableTile<Tile: View>: View {
             Text(label)
                 .font(.caption2.weight(selected ? .semibold : .regular))
                 .foregroundStyle(selected ? Color.white : Color.secondary)
-                .lineLimit(1)
+                .multilineTextAlignment(.center)
+                .lineLimit(lines, reservesSpace: true)
                 .minimumScaleFactor(0.75)
-                .frame(width: 66)
+                .frame(width: lines == 1 ? 66 : 76)
         }
         .animation(.snappy, value: selected)
     }
@@ -302,12 +322,14 @@ struct PickerGrid<Item: Identifiable, Tile: View>: View {
     let label: (Item) -> String
     @ViewBuilder let tile: (Item) -> Tile
     let onPick: (Item) -> Void
+    var columns = 5
+    var lines = 1
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 5), spacing: 10) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: columns), spacing: 10) {
             ForEach(items) { item in
                 Button { onPick(item) } label: {
-                    SelectableTile(selected: isSelected(item), label: label(item)) { tile(item) }
+                    SelectableTile(selected: isSelected(item), label: label(item), lines: lines) { tile(item) }
                 }
                 .buttonStyle(.plain)
             }
@@ -560,6 +582,37 @@ struct ThemeSegmented<Value: Hashable>: View {
         .padding(4)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(controlFill))
         .geometryGroup()
+    }
+}
+
+/// Фильтры раздела: ряд кнопок под заголовком, выбранная закрашена цветом темы
+struct FilterChips<Value: Hashable>: View {
+    @Binding var selection: Value
+    let options: [(value: Value, title: String)]
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(options.indices, id: \.self) { i in
+                let option = options[i]
+                let on = option.value == selection
+                Button {
+                    withAnimation(.snappy(duration: 0.25)) { selection = option.value }
+                } label: {
+                    Text(option.title)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .foregroundStyle(on ? AppTheme.current.onAccent : .white)
+                        .padding(.horizontal, 17)
+                        .frame(height: 40)
+                        .background(Capsule().fill(on ? accentBlue : .clear))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: Capsule())
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .sensoryFeedback(.selection, trigger: selection)
     }
 }
 

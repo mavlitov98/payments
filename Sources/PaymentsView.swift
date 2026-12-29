@@ -1,7 +1,20 @@
 import SwiftUI
 import SwiftData
 
+/// Что показывать в «Платежах»
+enum PaymentFilter: CaseIterable {
+    case all, credits, subscriptions
+    var title: String {
+        switch self {
+        case .all: "Все"
+        case .credits: "Кредиты"
+        case .subscriptions: "Подписки"
+        }
+    }
+}
+
 struct PaymentsView: View {
+    @Environment(\.tabTap) private var tabTap
     @Environment(\.modelContext) private var ctx
     @Environment(\.addNew) private var addNew
     @Query(sort: \Payment.dueDate) private var payments: [Payment]
@@ -9,6 +22,8 @@ struct PaymentsView: View {
     @Query(sort: \Income.day) private var incomes: [Income]
     @AppStorage("balanceLoad") private var balance = true
     @Binding var month: Date
+    @Binding var filter: PaymentFilter
+    @State private var path = NavigationPath()
     @State private var editing: Payment?
     @State private var showIncomes = false
     /// Раскрытые блоки «Наперёд за …» (id группы); по умолчанию все свёрнуты
@@ -18,6 +33,46 @@ struct PaymentsView: View {
     @State private var editingIncome: Income?
 
     var body: some View {
+        NavigationStack(path: $path) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if filter == .all {
+                        ScreenHeader(subtitle: month.monthTitle, title: "Платежи", month: $month)
+                    } else {
+                        ScreenHeader(subtitle: Date.now.monthTitle, title: "Платежи")
+                    }
+                    FilterChips(selection: $filter, options: PaymentFilter.allCases.map { (value: $0, title: $0.title) })
+                    // Фильтры сменяют друг друга на одном месте, поэтому лежат в ZStack
+                    ZStack(alignment: .topLeading) {
+                        switch filter {
+                        case .all: monthContent.transition(.opacity)
+                        case .credits: CreditsContent().transition(.opacity)
+                        case .subscriptions: SubscriptionsContent { editing = $0 }.transition(.opacity)
+                        }
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, dockSpace)
+                .animation(.snappy, value: records.count)
+            }
+            .rootScroll()
+            .scrollIndicators(.hidden)
+            .background(AppBackground())
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: Payment.self) { CreditDetailView(payment: $0) }
+        }
+        .onChange(of: tabTap) { path = NavigationPath() }
+        .sheet(item: $editing) { p in
+            PaymentEditor(payment: p, suggestedMonth: month)
+        }
+        .sheet(isPresented: $showIncomes) {
+            IncomesEditor()
+        }
+        .sheet(item: $editingIncome) { IncomeEditor(income: $0) }
+    }
+
+    /// Все платежи месяца по доходам
+    private var monthContent: some View {
         let ledger = Ledger(payments: payments, records: records)
         let period = Period.of(month)
         let monthItems = ledger.occurrences(in: period)
@@ -31,65 +86,49 @@ struct PaymentsView: View {
         let nextItems = ledger.occurrences(in: Period.add(period, 1))
         let groups = IncomeGroup.make(monthItems, ahead: nextItems, alloc, period: period)
 
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                ScreenHeader(subtitle: month.monthTitle, title: "Платежи", month: $month)
-                if upcoming.isEmpty && paid.isEmpty && groups.isEmpty {
-                    EmptyScreen(icon: Image("EmptyPayments"),
-                                title: "В \(month.monthPrepositional) платить нечего",
-                                text: "Добавь аренду или подписку, и я напомню вовремя",
-                                button: "Добавить платёж") { addNew() }
-                } else {
-                    SummaryCard(left: total - paidSum, paid: paidSum, total: total,
-                                overdueCount: upcoming.filter { $0.date.daysFromToday < 0 }.count)
-                    if incomes.regular.isEmpty {
-                        IncomePromptCard { showIncomes = true }
-                    }
-                }
-
+        return VStack(alignment: .leading, spacing: 22) {
+            if upcoming.isEmpty && paid.isEmpty && groups.isEmpty {
+                EmptyScreen(icon: Image("EmptyPayments"),
+                            title: "В \(month.monthPrepositional) платить нечего",
+                            text: "Добавь аренду или подписку, и я напомню вовремя",
+                            button: "Добавить платёж", reserved: 216) { addNew() }
+            } else {
+                SummaryCard(left: total - paidSum, paid: paidSum, total: total,
+                            overdueCount: upcoming.filter { $0.date.daysFromToday < 0 }.count)
                 if incomes.regular.isEmpty {
-                    if !upcoming.isEmpty {
-                        GlassSection(title: "Предстоящие") { rows(upcoming, alloc) }
-                    }
-                    if !paid.isEmpty {
-                        GlassSection(title: "Оплачено") { rows(paid, alloc) }
-                    }
-                } else {
-                    if !overdue.isEmpty {
-                        GlassSection(title: "Просрочено", trailing: "оплатить сейчас",
-                                     trailingColor: overdueRed) { rows(overdue, alloc) }
-                    }
-                    ForEach(groups) { g in
-                        GlassSection(title: g.title, trailing: g.trailing, trailingColor: g.trailingColor,
-                                     progress: g.slot == nil ? nil : g.ratio,
-                                     progressColor: g.free < 0 ? overdueRed : accentBlue) {
-                            if let slot = g.slot, !slot.extras.isEmpty {
-                                extrasBlock(g.id, slot.extras)
-                                if !g.items.isEmpty { RowDivider() }
-                            }
-                            rows(g.items, alloc)
-                            if !g.ahead.isEmpty {
-                                if !g.items.isEmpty || g.slot?.extras.isEmpty == false { RowDivider() }
-                                aheadBlock(g)
-                            }
+                    IncomePromptCard { showIncomes = true }
+                }
+            }
+
+            if incomes.regular.isEmpty {
+                if !upcoming.isEmpty {
+                    GlassSection(title: "Предстоящие") { rows(upcoming, alloc) }
+                }
+                if !paid.isEmpty {
+                    GlassSection(title: "Оплачено") { rows(paid, alloc) }
+                }
+            } else {
+                if !overdue.isEmpty {
+                    GlassSection(title: "Просрочено", trailing: "оплатить сейчас",
+                                 trailingColor: overdueRed) { rows(overdue, alloc) }
+                }
+                ForEach(groups) { g in
+                    GlassSection(title: g.title, trailing: g.trailing, trailingColor: g.trailingColor,
+                                 progress: g.slot == nil ? nil : g.ratio,
+                                 progressColor: g.free < 0 ? overdueRed : accentBlue) {
+                        if let slot = g.slot, !slot.extras.isEmpty {
+                            extrasBlock(g.id, slot.extras)
+                            if !g.items.isEmpty { RowDivider() }
+                        }
+                        rows(g.items, alloc)
+                        if !g.ahead.isEmpty {
+                            if !g.items.isEmpty || g.slot?.extras.isEmpty == false { RowDivider() }
+                            aheadBlock(g)
                         }
                     }
                 }
-
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 30)
-            .animation(.snappy, value: records.count)
         }
-        .scrollIndicators(.hidden)
-        .background(AppBackground())
-        .sheet(item: $editing) { p in
-            PaymentEditor(payment: p, suggestedMonth: month)
-        }
-        .sheet(isPresented: $showIncomes) {
-            IncomesEditor()
-        }
-        .sheet(item: $editingIncome) { IncomeEditor(income: $0) }
     }
 
     /// Разовые доходы группы: один — строкой, несколько — свёрнуты в одну строку
