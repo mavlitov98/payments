@@ -4,6 +4,7 @@ import SwiftData
 /// Раздел «Авто»: пробег, что пора менять, сервисная книжка и траты на машину за месяц
 struct AutoView: View {
     @Environment(\.modelContext) private var ctx
+    @Environment(\.addNew) private var addNew
     @Query private var cars: [Car]
     @Query private var items: [ServiceItem]
     @Query private var visits: [ServiceVisit]
@@ -11,10 +12,8 @@ struct AutoView: View {
     @Binding var month: Date
 
     @State private var editCar = false
-    @State private var pickPreset = false
     @State private var showBook = false
     @State private var editingItem: ServiceItem?
-    @State private var doneItem: ServiceItem?
     @State private var editingVisit: ServiceVisit?
     @State private var editingExpense: Expense?
 
@@ -28,7 +27,7 @@ struct AutoView: View {
                     EmptyScreen(icon: Image("EmptyAuto"),
                                 title: "Машины нет",
                                 text: "Добавь её, чтобы следить за пробегом и вовремя менять расходники",
-                                button: "Добавить машину") { editCar = true }
+                                button: "Добавить машину") { addNew() }
                 } else {
                     ScreenHeader(subtitle: month.monthTitle, title: "Авто", month: $month)
                     summary(book)
@@ -46,13 +45,9 @@ struct AutoView: View {
         .scrollIndicators(.hidden)
         .background(AppBackground())
         .sheet(isPresented: $editCar) { CarEditor(car: cars.first, odometer: book.odometer.current) }
-        .sheet(isPresented: $pickPreset) { ServicePresetPicker(items: items, odometer: book.odometer.current) }
         .sheet(isPresented: $showBook) { ServiceBookView() }
-        .sheet(item: $editingItem) { i in
-            ServiceItemEditor(item: i, hasVisits: book.lastVisit(i) != nil, odometer: book.odometer.current)
-        }
-        .sheet(item: $doneItem) { VisitEditor(visit: nil, main: $0) }
-        .sheet(item: $editingVisit) { VisitEditor(visit: $0, main: nil) }
+        .sheet(item: $editingItem) { ServiceItemEditor(item: $0) }
+        .sheet(item: $editingVisit) { VisitEditor(visit: $0) }
         .sheet(item: $editingExpense) { ExpenseEditor(expense: $0) }
     }
 
@@ -73,9 +68,9 @@ struct AutoView: View {
                         .minimumScaleFactor(0.7)
                 }
                 HStack(alignment: .top, spacing: 12) {
-                    StatCell(label: "За месяц", value: driven?.km ?? "—")
+                    StatCell(label: "За месяц", value: drivenText(driven))
                     StatCell(label: "Потрачено", value: spent > 0 ? spent.rubWhole : "—")
-                    StatCell(label: "Километр", value: perKm(spent, driven))
+                    StatCell(label: "Километр", value: perKm(spent, driven?.km))
                 }
             }
             .padding(20)
@@ -87,8 +82,14 @@ struct AutoView: View {
         .accessibilityHint("Открыть данные машины")
     }
 
+    private func drivenText(_ driven: (km: Double, approx: Bool)?) -> String {
+        guard let driven else { return "—" }
+        return driven.approx ? "≈ " + max((driven.km / 10).rounded() * 10, 10).km : driven.km.km
+    }
+
+    /// Без заправок цена километра ничего не значит
     private func perKm(_ spent: Double, _ driven: Double?) -> String {
-        guard let driven, driven > 0, spent > 0 else { return "—" }
+        guard let driven, driven > 0, monthExpenses.contains(where: { $0.category == .fuel }) else { return "—" }
         return ((spent / driven * 10).rounded() / 10).rub
     }
 
@@ -99,16 +100,15 @@ struct AutoView: View {
         if items.isEmpty {
             EmptyScreen(icon: Image(systemName: "wrench.and.screwdriver"),
                         title: "Обслуживание",
-                        text: "Выбери, что меняешь, и я напомню, когда подойдёт срок",
-                        button: "Добавить расходник",
-                        fills: false) { pickPreset = true }
+                        text: "Запиши последнюю замену, и я напомню, когда подойдёт следующая",
+                        button: "Записать обслуживание",
+                        fills: false) { addNew() }
         } else {
-            GlassSection(title: "Обслуживание", add: { pickPreset = true }) {
+            GlassSection(title: "Обслуживание") {
                 ForEach(Array(book.sorted.enumerated()), id: \.element.item.id) { index, row in
                     if index > 0 { RowDivider() }
-                    ServiceRow(item: row.item, due: row.due,
-                               open: { editingItem = row.item },
-                               done: { doneItem = row.item })
+                    Button { editingItem = row.item } label: { ServiceRow(item: row.item, due: row.due) }
+                        .buttonStyle(.plain)
                 }
             }
         }
@@ -235,54 +235,48 @@ struct ServiceTile: View {
     }
 }
 
-/// Строка обслуживания: нажатие открывает расходник, кружок отмечает замену
+/// Строка обслуживания: сколько осталось. Нажатие открывает расходник
 private struct ServiceRow: View {
     let item: ServiceItem
     let due: ServiceDue
-    let open: () -> Void
-    let done: () -> Void
 
     var body: some View {
-        HStack(spacing: 4) {
-            Button(action: open) {
-                HStack(spacing: 12) {
-                    ServiceTile(symbol: item.symbol, colorIndex: item.colorIndex)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.name).font(.body.weight(.medium)).lineLimit(1)
-                        Text(due.text)
-                            .font(.footnote)
-                            .foregroundStyle(due.isOverdue ? attention : .secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                        if let progress = due.progress {
-                            GeometryReader { geo in
-                                ZStack(alignment: .leading) {
-                                    Capsule().fill(.white.opacity(0.12))
-                                    Capsule().fill(due.isOverdue ? attention : accentBlue)
-                                        .frame(width: geo.size.width * progress)
-                                }
-                            }
-                            .frame(height: 4)
-                            .padding(.top, 3)
-                            .animation(.snappy, value: progress)
-                        }
-                    }
+        HStack(spacing: 12) {
+            ServiceTile(symbol: item.symbol, colorIndex: item.colorIndex)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.name).font(.body.weight(.medium)).lineLimit(1)
+                Text(due.text)
+                    .font(.footnote)
+                    .foregroundStyle(due.isOverdue ? attention : .secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                if let progress = due.progress {
+                    ServiceProgress(value: progress, overdue: due.isOverdue).padding(.top, 3)
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            Button(action: done) {
-                Image(systemName: "circle")
-                    .font(.system(size: 26, weight: .light))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Отметить замену: \(item.name)")
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 6)
+        .padding(.horizontal, 14)
         .padding(.vertical, 10)
+        .contentShape(Rectangle())
+    }
+}
+
+struct ServiceProgress: View {
+    let value: Double
+    let overdue: Bool
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.12))
+                Capsule().fill(overdue ? attention : accentBlue)
+                    .frame(width: geo.size.width * value)
+            }
+        }
+        .frame(height: 4)
+        .animation(.snappy, value: value)
     }
 }

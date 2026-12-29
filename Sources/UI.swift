@@ -155,8 +155,6 @@ struct GlassSection<Content: View>: View {
     /// Заполненность (0…1) — тонкая полоса под заголовком; nil — без полосы
     var progress: Double? = nil
     var progressColor: Color = accentBlue
-    /// Кнопка «+» справа в заголовке
-    var add: (() -> Void)? = nil
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -191,21 +189,6 @@ struct GlassSection<Content: View>: View {
             Rectangle().fill(.white.opacity(0.1)).frame(height: 0.5)
             VStack(spacing: 0) { content }
                 .padding(.vertical, 4)
-        }
-        .overlay(alignment: .topTrailing) {
-            if let add {
-                Button(action: add) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 15, weight: .bold))
-                        .frame(width: 30, height: 30)
-                        .background(Circle().fill(.white.opacity(0.12)))
-                        .frame(width: 50, height: 50)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(.trailing, 3)
-                .accessibilityLabel("Добавить")
-            }
         }
         .card(26)
     }

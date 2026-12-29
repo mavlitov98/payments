@@ -279,6 +279,7 @@ enum Backup {
             ctx.insert(v)
         }
         try ctx.save()
+        CarActions.migrateStarts(ctx)
 
         let d = UserDefaults.standard
         let s = f.settings

@@ -109,200 +109,166 @@ struct CarEditor: View {
     }
 }
 
-// MARK: - Новый расходник
-
-/// «Что меняем»: готовые расходники и «Свой». Уже добавленные отмечены галочкой
-struct ServicePresetPicker: View {
-    @Environment(\.dismiss) private var dismiss
-    let items: [ServiceItem]
-    let odometer: Double?
-    @State private var path: [String] = []
-
-    var body: some View {
-        let added = Set(items.map(\.preset))
-        NavigationStack(path: $path) {
-            ScrollView {
-                PickerGrid(items: ServicePreset.all,
-                           isSelected: { added.contains($0.id) },
-                           label: { $0.name },
-                           tile: { p in
-                               if p.id == ServicePreset.own {
-                                   SymbolTile(symbol: p.symbol, color: .white, size: 52)
-                               } else {
-                                   ServiceTile(symbol: p.symbol, colorIndex: p.colorIndex, size: 52)
-                               }
-                           },
-                           onPick: { p in if !added.contains(p.id) { path = [p.id] } },
-                           columns: 4, lines: 2)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 24)
-            }
-            .scrollIndicators(.hidden)
-            .background(AppBackground())
-            .navigationTitle("Что меняем")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Image(systemName: "xmark") }
-                        .accessibilityLabel("Закрыть")
-                }
-            }
-            .navigationDestination(for: String.self) { id in
-                if let preset = ServicePreset.all.first(where: { $0.id == id }) {
-                    ServiceItemForm(preset: preset, odometer: odometer) { dismiss() }
-                }
-            }
-        }
-    }
+private func formHeader(_ text: String) -> some View {
+    Text(text)
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(onBackground)
+        .textCase(nil)
 }
 
-/// Уже созданный расходник в отдельном окне
+// MARK: - Расходник
+
+/// Расходник: когда менять, прошлые замены и срок. Без `item` — новый свой
 struct ServiceItemEditor: View {
     @Environment(\.dismiss) private var dismiss
-    let item: ServiceItem
-    let hasVisits: Bool
-    let odometer: Double?
-
-    var body: some View {
-        NavigationStack {
-            ServiceItemForm(item: item, hasVisits: hasVisits, odometer: odometer) { dismiss() }
-        }
-    }
-}
-
-private struct ServiceItemForm: View {
     @Environment(\.modelContext) private var ctx
+    @Query private var cars: [Car]
+    @Query private var items: [ServiceItem]
+    @Query private var visits: [ServiceVisit]
+    @Query private var expenses: [Expense]
     let item: ServiceItem?
-    let preset: String
-    /// Замены уже записаны: последнюю знаем из них
-    let hasVisits: Bool
-    let odometer: Double?
-    let done: () -> Void
+    /// Свой расходник: можно менять значок и цвет
+    private let own: Bool
+    /// Получает созданный расходник
+    private let onCreate: (ServiceItem) -> Void
 
     @State private var name: String
     @State private var symbol: String
     @State private var colorIndex: Int
-    @State private var lastKm: String
-    @State private var lastDate: Date?
     @State private var everyKm: String
     @State private var everyMonths: String
+    @State private var record = false
+    @State private var editingVisit: ServiceVisit?
     @State private var confirmDelete = false
 
-    init(preset: ServicePreset, odometer: Double?, done: @escaping () -> Void) {
-        let own = preset.id == ServicePreset.own
-        item = nil
-        self.preset = own ? "" : preset.id
-        hasVisits = false
-        self.odometer = odometer
-        self.done = done
-        _name = State(initialValue: own ? "" : preset.name)
-        _symbol = State(initialValue: own ? ServicePreset.icons[0].symbol : preset.symbol)
-        _colorIndex = State(initialValue: preset.colorIndex)
-        _lastKm = State(initialValue: "")
-        _lastDate = State(initialValue: nil)
-        _everyKm = State(initialValue: preset.km > 0 ? amountText(preset.km) : "")
-        _everyMonths = State(initialValue: preset.months > 0 ? String(preset.months) : "")
-    }
-
-    init(item: ServiceItem, hasVisits: Bool, odometer: Double?, done: @escaping () -> Void) {
+    init(item: ServiceItem?, onCreate: @escaping (ServiceItem) -> Void = { _ in }) {
         self.item = item
-        preset = item.preset
-        self.hasVisits = hasVisits
-        self.odometer = odometer
-        self.done = done
-        _name = State(initialValue: item.name)
-        _symbol = State(initialValue: item.symbol)
-        _colorIndex = State(initialValue: item.colorIndex)
-        _lastKm = State(initialValue: item.startKm.map(amountText) ?? "")
-        _lastDate = State(initialValue: item.startDate)
-        _everyKm = State(initialValue: item.everyKm > 0 ? amountText(item.everyKm) : "")
-        _everyMonths = State(initialValue: item.everyMonths > 0 ? String(item.everyMonths) : "")
+        own = item?.preset.isEmpty ?? true
+        self.onCreate = onCreate
+        _name = State(initialValue: item?.name ?? "")
+        _symbol = State(initialValue: item?.symbol ?? ServicePreset.icons[0].symbol)
+        _colorIndex = State(initialValue: item?.colorIndex ?? 0)
+        _everyKm = State(initialValue: item.flatMap { $0.everyKm > 0 ? amountText($0.everyKm) : nil } ?? "")
+        _everyMonths = State(initialValue: item.flatMap { $0.everyMonths > 0 ? String($0.everyMonths) : nil } ?? "")
     }
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
-        Form {
-            Section {
-                HStack(spacing: 12) {
-                    ServiceTile(symbol: symbol, colorIndex: colorIndex, size: 38)
-                        .animation(.snappy, value: symbol)
-                    TextField("Название", text: $name).font(.body.weight(.medium))
-                }
-            }
-            .glassRows()
-
-            if preset.isEmpty {
+        NavigationStack {
+            Form {
                 Section {
-                    PersonLookPicker(name: trimmed, icon: $symbol, colorIndex: $colorIndex, icons: ServicePreset.icons)
-                        .listRowInsets(EdgeInsets())
-                }
-                .listRowBackground(Color.clear)
-            }
-
-            if !hasVisits {
-                Section {
-                    NumberRow(title: "Пробег", placeholder: odometer.map { $0.rubWholeNumber } ?? "0",
-                              text: $lastKm, unit: "км")
-                    OptionalDateRow(title: "Дата", emptyTitle: "Не помню", date: $lastDate,
-                                    from: Date.now.addingMonths(-30 * 12), suggested: .now, until: .now)
-                } header: { header("Последняя замена") }
-                .glassRows()
-            }
-
-            Section {
-                NumberRow(title: "Каждые", placeholder: "не важно", text: $everyKm, unit: "км")
-                NumberRow(title: "Или через", placeholder: "не важно", text: $everyMonths, unit: "мес.")
-            } header: { header("Повторять") }
-            .glassRows()
-
-            if let item {
-                Section {
-                    Button("Удалить", role: .destructive) { confirmDelete = true }
-                        .confirmationDialog("Удалить «\(item.name)»?", isPresented: $confirmDelete,
-                                            titleVisibility: .visible) {
-                            Button("Удалить", role: .destructive) {
-                                ctx.delete(item)
-                                try? ctx.save()
-                                Reminders.refresh(ctx)
-                                done()
-                            }
-                        } message: { Text("Записи в сервисной книжке останутся.") }
+                    HStack(spacing: 12) {
+                        ServiceTile(symbol: symbol, colorIndex: colorIndex, size: 38)
+                            .animation(.snappy, value: symbol)
+                        TextField("Название", text: $name).font(.body.weight(.medium))
+                    }
+                    if let live { status(live) }
                 }
                 .glassRows()
+
+                if own {
+                    Section {
+                        PersonLookPicker(name: trimmed, icon: $symbol, colorIndex: $colorIndex, icons: ServicePreset.icons)
+                            .listRowInsets(EdgeInsets())
+                    }
+                    .listRowBackground(Color.clear)
+                }
+
+                Section {
+                    NumberRow(title: "Каждые", placeholder: "не важно", text: $everyKm, unit: "км")
+                    NumberRow(title: "Или через", placeholder: "не важно", text: $everyMonths, unit: "мес.")
+                } header: { formHeader("Менять") }
+                .glassRows()
+
+                if let item = live {
+                    history(item)
+                    Section {
+                        Button("Больше не следить", role: .destructive) { confirmDelete = true }
+                            .confirmationDialog("Убрать «\(item.name)» из обслуживания?", isPresented: $confirmDelete,
+                                                titleVisibility: .visible) {
+                                Button("Убрать", role: .destructive) {
+                                    ctx.delete(item)
+                                    try? ctx.save()
+                                    Reminders.refresh(ctx)
+                                    dismiss()
+                                }
+                            } message: { Text("Записи в сервисной книжке останутся.") }
+                    }
+                    .glassRows()
+                }
             }
+            .carForm(item == nil ? "Свой расходник" : "Расходник", canSave: !trimmed.isEmpty,
+                     close: { dismiss() }, save: save)
+            .sheet(isPresented: $record) { VisitEditor(visit: nil, picked: item) }
+            .sheet(item: $editingVisit) { VisitEditor(visit: $0) }
         }
-        .carForm(item == nil ? "Новый расходник" : "Расходник", canSave: !trimmed.isEmpty,
-                 close: item == nil ? nil : done, save: save)
     }
 
-    private func header(_ text: String) -> some View {
-        Text(text)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(onBackground)
-            .textCase(nil)
+    /// Пока окно закрывается, удалённый расходник читать уже нельзя
+    private var live: ServiceItem? {
+        guard let item, !item.isDeleted, item.modelContext != nil else { return nil }
+        return item
+    }
+
+    /// Срок считается по сохранённому интервалу
+    private func status(_ item: ServiceItem) -> some View {
+        let due = CarBook(car: cars.first, items: items, visits: visits, expenses: expenses).due(item)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(due.text.prefix(1).uppercased() + due.text.dropFirst())
+                .foregroundStyle(due.isOverdue ? attention : .white)
+                .monospacedDigit()
+            if let progress = due.progress { ServiceProgress(value: progress, overdue: due.isOverdue) }
+            CapsuleButton(title: "Отметить замену", prominent: true) { record = true }
+                .padding(.top, 4)
+        }
+        .padding(.vertical, 6)
+    }
+
+    @ViewBuilder
+    private func history(_ item: ServiceItem) -> some View {
+        let list = visits.filter { $0.works.contains { $0.id == item.id } }.sorted { $0.date > $1.date }
+        if !list.isEmpty {
+            Section {
+                ForEach(list) { v in
+                    Button { editingVisit = v } label: {
+                        HStack {
+                            Text(v.date.dayMonthSmart).foregroundStyle(Color.primary)
+                            Spacer(minLength: 12)
+                            Text(v.odometer?.km ?? "").foregroundStyle(.secondary).monospacedDigit()
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .frame(minHeight: 32)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            } header: { formHeader("Замены") }
+            .glassRows()
+        }
     }
 
     private func save() {
-        let i = item ?? ServiceItem(name: trimmed, symbol: symbol, colorIndex: colorIndex, preset: preset)
+        let i = item ?? ServiceItem(name: trimmed, symbol: symbol, colorIndex: colorIndex)
         i.name = trimmed
         i.symbol = symbol
         i.colorIndex = colorIndex
         i.everyKm = parseAmount(everyKm) ?? 0
         i.everyMonths = Int(min(parseAmount(everyMonths) ?? 0, 600))
-        if !hasVisits {
-            i.startKm = parseAmount(lastKm)
-            i.startDate = lastDate?.noon
-        }
         if item == nil { ctx.insert(i) }
         try? ctx.save()
         Reminders.refresh(ctx)
-        done()
+        if item == nil { onCreate(i) }
+        dismiss()
     }
 }
 
-// MARK: - Отметка о замене
+// MARK: - Обслуживание
 
+/// Запись обслуживания: что сделали, на каком пробеге и когда. Всё, что выбрали впервые,
+/// начинает отслеживаться само, с обычным для него сроком
 struct VisitEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var ctx
@@ -311,69 +277,85 @@ struct VisitEditor: View {
     @Query private var visits: [ServiceVisit]
     @Query private var expenses: [Expense]
     let visit: ServiceVisit?
-    /// Расходник, у которого нажали кружок
-    let main: ServiceItem?
 
     @State private var amount: String
     @State private var km: String
     @State private var date: Date
     @State private var note: String
-    @State private var picked: Set<UUID>
+    /// id плиток: расходник или готовый вариант
+    @State private var picked: Set<String>
+    @State private var addOwn = false
     @State private var confirmDelete = false
 
-    init(visit: ServiceVisit?, main: ServiceItem?) {
+    init(visit: ServiceVisit?, picked item: ServiceItem? = nil) {
         self.visit = visit
-        self.main = main
         _amount = State(initialValue: visit.flatMap { $0.amount > 0 ? amountText($0.amount) : nil } ?? "")
         _km = State(initialValue: visit?.odometer.map(amountText) ?? "")
         _date = State(initialValue: visit?.date ?? .now)
         _note = State(initialValue: visit?.note ?? "")
-        _picked = State(initialValue: Set(visit?.works.map(\.id) ?? main.map { [$0.id] } ?? []))
+        _picked = State(initialValue: Set((visit?.works.map(\.id) ?? []).map(\.uuidString) + (item.map { [$0.id.uuidString] } ?? [])))
     }
 
-    /// Работы записи: выбранные расходники и те, что с тех пор удалили из списка
-    private var works: [ServiceVisit.Work] {
+    private struct Choice: Identifiable {
+        let id: String
+        let name: String
+        let symbol: String
+        let colorIndex: Int
+        var item: ServiceItem?
+        var preset: ServicePreset?
+    }
+
+    private static let own = "own"
+
+    /// Сначала то, за чем уже следим, потом остальные готовые варианты и «Свой»
+    private var choices: [Choice] {
+        let known = Set(items.map(\.preset))
+        return items.map { Choice(id: $0.id.uuidString, name: $0.name, symbol: $0.symbol, colorIndex: $0.colorIndex, item: $0) }
+            + ServicePreset.all.filter { !known.contains($0.id) }
+                .map { Choice(id: $0.id, name: $0.name, symbol: $0.symbol, colorIndex: $0.colorIndex, preset: $0) }
+            + [Choice(id: Self.own, name: "Свой", symbol: "plus", colorIndex: 0)]
+    }
+
+    /// Работы, расходники которых с тех пор убрали из списка
+    private var removed: [ServiceVisit.Work] {
         let known = Set(items.map(\.id))
-        let removed = (visit?.works ?? []).filter { !known.contains($0.id) }
-        // Главный расходник — первым: по нему называется запись
-        let chosen = items.filter { picked.contains($0.id) }
-            .sorted { a, b in a.id == main?.id && b.id != main?.id }
-        return chosen.map { .init(id: $0.id, name: $0.name) } + removed
+        return (visit?.works ?? []).filter { !known.contains($0.id) }
+    }
+
+    private var canSave: Bool {
+        !removed.isEmpty || choices.contains { picked.contains($0.id) }
     }
 
     var body: some View {
-        let odometer = CarBook(car: cars.first, items: items, visits: visits, expenses: expenses).odometer.current
-        let others = items.filter { $0.id != main?.id }
+        let odometer = CarBook(car: cars.first, items: items, visits: visits, expenses: expenses).odometer
+        let hint = Calendar.current.isDateInToday(date) ? odometer.current : odometer.km(at: date)
 
         NavigationStack {
             Form {
                 Section {
-                    NumberRow(title: "Пробег", placeholder: odometer.map { $0.rubWholeNumber } ?? "0", text: $km, unit: "км")
-                    DateRow(title: "Дата", date: $date, until: .now)
+                    PickerGrid(items: choices,
+                               isSelected: { picked.contains($0.id) },
+                               label: { $0.name },
+                               tile: { c in
+                                   if c.id == Self.own {
+                                       SymbolTile(symbol: c.symbol, color: .white, size: 44)
+                                   } else {
+                                       ServiceTile(symbol: c.symbol, colorIndex: c.colorIndex, size: 44)
+                                   }
+                               },
+                               onPick: pick,
+                               columns: 4, lines: 2)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
                 } header: {
-                    AmountField(text: $amount, color: moneyOut, autofocus: visit == nil).amountHeader()
+                    AmountField(text: $amount, color: moneyOut).amountHeader()
                 }
                 .glassRows()
 
-                if !others.isEmpty {
-                    Section {
-                        PickerGrid(items: others,
-                                   isSelected: { picked.contains($0.id) },
-                                   label: { $0.name },
-                                   tile: { ServiceTile(symbol: $0.symbol, colorIndex: $0.colorIndex, size: 44) },
-                                   onPick: { i in
-                                       if picked.contains(i.id) { picked.remove(i.id) } else { picked.insert(i.id) }
-                                   },
-                                   columns: 4, lines: 2)
-                            .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
-                    } header: {
-                        Text(main == nil ? "Что сделано" : "Заодно поменял")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(onBackground)
-                            .textCase(nil)
-                    }
-                    .glassRows()
+                Section {
+                    NumberRow(title: "Пробег", placeholder: hint.map { $0.rubWholeNumber } ?? "0", text: $km, unit: "км")
+                    DateRow(title: "Дата", date: $date, until: .now)
                 }
+                .glassRows()
 
                 Section {
                     TextField("Комментарий", text: $note)
@@ -396,16 +378,39 @@ struct VisitEditor: View {
                     .glassRows()
                 }
             }
-            .carForm(main?.name ?? "Обслуживание", canSave: !works.isEmpty, close: { dismiss() }) { save(odometer) }
+            .carForm(visit == nil ? "Новое обслуживание" : "Обслуживание", canSave: canSave,
+                     close: { dismiss() }) { save(odometer.current) }
+            .sheet(isPresented: $addOwn) {
+                ServiceItemEditor(item: nil) { picked.insert($0.id.uuidString) }
+            }
+        }
+    }
+
+    private func pick(_ c: Choice) {
+        hideKeyboard()
+        if c.id == Self.own {
+            addOwn = true
+        } else if picked.contains(c.id) {
+            picked.remove(c.id)
+        } else {
+            picked.insert(c.id)
         }
     }
 
     private func save(_ odometer: Double?) {
         let v = visit ?? ServiceVisit(date: date, works: [])
-        v.works = works
+        v.works = choices.filter { picked.contains($0.id) }.compactMap { c -> ServiceVisit.Work? in
+            if let i = c.item { return .init(id: i.id, name: i.name) }
+            guard let p = c.preset else { return nil }
+            let i = ServiceItem(name: p.name, symbol: p.symbol, colorIndex: p.colorIndex, preset: p.id)
+            i.everyKm = p.km
+            i.everyMonths = p.months
+            ctx.insert(i)
+            return .init(id: i.id, name: i.name)
+        } + removed
         v.date = date
         v.amount = parseAmount(amount) ?? 0
-        // Пробег не ввели: для сегодняшней замены берём последний известный, он и подсказан в поле
+        // Сегодня пробег можно не вводить: он подсказан в поле. Для прошлых дней без ввода он неизвестен
         v.odometer = parseAmount(km) ?? (visit == nil && Calendar.current.isDateInToday(date) ? odometer : nil)
         v.note = note.trimmingCharacters(in: .whitespaces)
         CarActions.save(v, isNew: visit == nil, in: ctx)

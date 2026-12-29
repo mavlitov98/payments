@@ -58,6 +58,8 @@ struct RootView: View {
     @State private var addGoal = false
     @State private var showSettings = false
     @State private var addDebt = false
+    @State private var addVisit = false
+    @State private var addCar = false
     @AppStorage(AppTheme.storageKey) private var themeID = ""
 
     var body: some View {
@@ -89,6 +91,14 @@ struct RootView: View {
             DebtEntryEditor(person: nil, gave: debtGave, entry: nil)
                 .tint(AppTheme.current.accent)
         }
+        .sheet(isPresented: $addVisit) {
+            VisitEditor(visit: nil)
+                .tint(AppTheme.current.accent)
+        }
+        .sheet(isPresented: $addCar) {
+            CarEditor(car: nil, odometer: nil)
+                .tint(AppTheme.current.accent)
+        }
         .sheet(isPresented: $showSettings, onDismiss: {
             AppIconManager.paused = false
             AppIconManager.apply()
@@ -103,6 +113,7 @@ struct RootView: View {
             SymbolWarmup.run()
             Ledger.migrateBalanceSnapshots(ctx)
             WidgetSync.applyPending(ctx)
+            CarActions.migrateStarts(ctx)
             // Остальные экраны готовим заранее, чтобы первый переход был таким же плавным
             try? await Task.sleep(for: .milliseconds(200))
             ready = Set(AppTab.allCases)
@@ -161,7 +172,8 @@ struct RootView: View {
                 DockAction(title: "Кредит", symbol: "creditcard") { newPayment(.credits) },
                 DockAction(title: "Подписка", symbol: "arrow.triangle.2.circlepath") { newPayment(.subscriptions) },
                 DockAction(title: "Цель", symbol: "target") { addGoal = true },
-                DockAction(title: "Долг", symbol: "person.2") { newDebt(gave: true) }
+                DockAction(title: "Долг", symbol: "person.2") { newDebt(gave: true) },
+                DockAction(title: "Обслуживание", symbol: "wrench.and.screwdriver") { newVisit() }
             ])
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
@@ -185,7 +197,7 @@ struct RootView: View {
         case .expenses: newExpense(nil)
         case .goals: addGoal = true
         case .debts: newDebt(gave: true)
-        case .auto: newExpense(.fuel)
+        case .auto: newVisit()
         }
     }
 
@@ -198,6 +210,12 @@ struct RootView: View {
     private func newExpense(_ category: ExpenseCategory?) {
         expenseCategory = category
         addExpense = true
+    }
+
+    /// Обслуживание записываем к машине: если её ещё нет, сначала добавляем
+    private func newVisit() {
+        let cars = (try? ctx.fetchCount(FetchDescriptor<Car>())) ?? 0
+        if cars == 0 { addCar = true } else { addVisit = true }
     }
 
     private func newDebt(gave: Bool) {

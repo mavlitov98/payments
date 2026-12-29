@@ -13,6 +13,8 @@ concurrency:
 
 env:
   XCODEGEN_VERSION: "2.49.1"
+  # Версия релизов: последнюю цифру сборка ставит сама — 2.1.0, 2.1.1, 2.1.2…
+  VERSION: "2.1"
 
 permissions:
   contents: write   # публикация релизов для SideStore
@@ -24,6 +26,18 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+
+      - name: Pick version
+        run: |
+          TAGS=$(git ls-remote --tags origin "v$VERSION.*")
+          # Перезапуск уже выпущенного коммита: версия та же
+          PATCH=$(echo "$TAGS" | grep "^$GITHUB_SHA" | sed 's/.*\.//' | sort -n | tail -1 || true)
+          if [ -z "$PATCH" ]; then
+            LAST=$(echo "$TAGS" | sed -n 's/.*\.\([0-9][0-9]*\)$/\1/p' | sort -n | tail -1)
+            PATCH=$(( ${LAST:--1} + 1 ))
+          fi
+          echo "Версия $VERSION.$PATCH"
+          echo "FULL_VERSION=$VERSION.$PATCH" >> "$GITHUB_ENV"
 
       - name: Select newest Xcode (SDK iOS 26+)
         run: |
@@ -61,7 +75,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            MARKETING_VERSION=2.0.${{ github.run_number }} \
+            MARKETING_VERSION="$FULL_VERSION" \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
             COMPILER_INDEX_STORE_ENABLE=NO \
@@ -93,8 +107,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: v2.0.${{ github.run_number }}
         run: |
+          TAG="v$FULL_VERSION"
           # При перезапуске сборки релиз уже может быть
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "$TAG уже опубликован"

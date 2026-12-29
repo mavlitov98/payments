@@ -56,7 +56,7 @@ struct ExpensesView: View {
             .toolbar(.hidden, for: .navigationBar)
         }
         .sheet(item: $editing) { ExpenseEditor(expense: $0) }
-        .sheet(item: $editingVisit) { VisitEditor(visit: $0, main: nil) }
+        .sheet(item: $editingVisit) { VisitEditor(visit: $0) }
     }
 
     private var expenses: some View {

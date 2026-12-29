@@ -19,8 +19,13 @@ struct Odometer {
     /// Нынешний пробег: последнее по дате показание
     var current: Double? { readings.last?.km }
 
-    /// Последнее показание не позже даты
-    func km(at date: Date) -> Double? { readings.last { $0.date <= date }?.km }
+    /// Пробег на дату. Между двумя показаниями считаем, что ездили ровно; раньше первого — неизвестен
+    func km(at date: Date) -> Double? {
+        guard let before = readings.last(where: { $0.date <= date }) else { return nil }
+        guard let after = readings.first(where: { $0.date > date }) else { return before.km }
+        let part = date.timeIntervalSince(before.date) / after.date.timeIntervalSince(before.date)
+        return before.km + (after.km - before.km) * part
+    }
 
     /// Сколько машина проезжает в день. Смотрим последние три месяца, а если записей мало, то всё, что есть.
     /// nil — записей пока недостаточно
@@ -37,13 +42,15 @@ struct Odometer {
         return km / days
     }
 
-    /// Проехали за промежуток: от последнего показания до его начала, а если такого нет, то от первого внутри
-    func driven(from start: Date, to end: Date) -> Double? {
-        let inside = readings.filter { $0.date >= start && $0.date < end }
-        guard let last = inside.last,
-              let base = readings.last(where: { $0.date < start }) ?? inside.first else { return nil }
-        let km = last.km - base.km
-        return km > 0 ? km : nil
+    /// Проехали за промежуток. Если на его границе пробег не записывали, километры между
+    /// соседними записями делим по дням: `approx` — число примерное
+    func driven(from start: Date, to end: Date) -> (km: Double, approx: Bool)? {
+        guard let last = readings.last, last.date > start,
+              let first = readings.first, first.date < end else { return nil }
+        let a = max(start, first.date), b = min(end, last.date)
+        guard let from = km(at: a), let to = km(at: b), to > from else { return nil }
+        func far(_ d: Date) -> Bool { !readings.contains { abs($0.date.timeIntervalSince(d)) < 3 * 86400 } }
+        return (to - from, far(a) || far(b))
     }
 }
 
@@ -63,7 +70,7 @@ struct ServiceDue: Equatable {
     var date: Date? { [calendarDate, mileageDate].compactMap { $0 }.min() }
 
     static func make(everyKm: Double, everyMonths: Int, lastKm: Double?, lastDate: Date,
-                     odometer: Double?, perDay: Double?, now: Date = .now) -> ServiceDue {
+                     odometer: Double?, odometerDate: Date? = nil, perDay: Double?, now: Date = .now) -> ServiceDue {
         let cal = Calendar.current
         let today = cal.startOfDay(for: now)
         var out = ServiceDue(isOverdue: false)
@@ -78,7 +85,9 @@ struct ServiceDue: Equatable {
                 out.mileageDate = today
             } else if let perDay, perDay > 0 {
                 let days = Int(min((left / perDay).rounded(.up), 3650))
-                out.mileageDate = cal.date(byAdding: .day, value: days, to: today)
+                // Считаем от дня, когда записали пробег: с тех пор машина тоже ездила
+                let day = cal.date(byAdding: .day, value: days, to: cal.startOfDay(for: odometerDate ?? now))
+                out.mileageDate = day.map { max($0, today) }
             }
         }
         if everyMonths > 0, let end = cal.date(byAdding: .month, value: everyMonths, to: lastDate) {

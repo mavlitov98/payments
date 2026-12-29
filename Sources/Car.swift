@@ -32,7 +32,7 @@ final class ServiceItem {
     var everyKm: Double = 0
     /// 0 — по времени не считаем
     var everyMonths: Int = 0
-    /// Последняя замена до того, как начали вести учёт
+    /// Замена, введённая в версии 2.0 прямо в расходнике; теперь это запись обслуживания (см. migrateStarts)
     var startKm: Double?
     var startDate: Date?
     var createdAt: Date = Date()
@@ -104,8 +104,6 @@ struct ServicePreset: Identifiable {
     let km: Double
     let months: Int
 
-    static let own = "own"
-
     static let all: [ServicePreset] = [
         .init(id: "engineOil", name: "Масло в двигателе", symbol: "oilcan.fill", colorIndex: 3, km: 10_000, months: 12),
         .init(id: "gearOil", name: "Масло в АКПП", symbol: "transmission", colorIndex: 3, km: 60_000, months: 48),
@@ -119,8 +117,7 @@ struct ServicePreset: Identifiable {
         .init(id: "brakePads", name: "Тормозные колодки", symbol: "pedal.brake.fill", colorIndex: 4, km: 40_000, months: 0),
         .init(id: "brakeDiscs", name: "Тормозные диски", symbol: "circle.circle.fill", colorIndex: 4, km: 80_000, months: 0),
         .init(id: "brakeDrums", name: "Тормозные барабаны", symbol: "record.circle.fill", colorIndex: 4, km: 100_000, months: 0),
-        .init(id: "shocks", name: "Амортизаторы", symbol: "suspension.shock", colorIndex: 7, km: 80_000, months: 0),
-        .init(id: own, name: "Свой", symbol: "plus", colorIndex: 0, km: 0, months: 0)
+        .init(id: "shocks", name: "Амортизаторы", symbol: "suspension.shock", colorIndex: 7, km: 80_000, months: 0)
     ]
 
     /// Значки для своего расходника
@@ -152,7 +149,6 @@ struct CarBook {
         if let car { list.append(.init(date: car.odometerDate, km: car.odometer)) }
         for e in expenses { if let km = e.odometer { list.append(.init(date: e.date, km: km)) } }
         for v in visits { if let km = v.odometer { list.append(.init(date: v.date, km: km)) } }
-        for i in items { if let km = i.startKm, let d = i.startDate { list.append(.init(date: d, km: km)) } }
         odometer = Odometer(list)
         var last: [UUID: ServiceVisit] = [:]
         // От новых к старым: первая встреченная запись — последняя замена
@@ -170,11 +166,12 @@ struct CarBook {
 
     func due(_ item: ServiceItem) -> ServiceDue {
         let visit = last[item.id]
-        let date = visit?.date ?? item.startDate ?? item.createdAt
+        let date = visit?.date ?? item.createdAt
         // Пробег при замене не записали: берём известный на тот день
         let km = visit.map { $0.odometer ?? odometer.km(at: $0.date) } ?? item.startKm ?? odometer.km(at: date)
         return ServiceDue.make(everyKm: item.everyKm, everyMonths: item.everyMonths, lastKm: km, lastDate: date,
-                               odometer: odometer.current, perDay: odometer.perDay)
+                               odometer: odometer.current, odometerDate: odometer.readings.last?.date,
+                               perDay: odometer.perDay)
     }
 
     /// Сначала то, что подойдёт раньше
@@ -186,7 +183,7 @@ struct CarBook {
         }
     }
 
-    /// Строка книжки: обслуживание или замена, сделанная до начала учёта
+    /// Строка сервисной книжки
     struct Row: Identifiable {
         let id: UUID
         let date: Date
@@ -196,32 +193,31 @@ struct CarBook {
     }
 
     var history: [Row] {
-        let visitRows = visits.map {
-            Row(id: $0.id, date: $0.date, km: $0.odometer, works: $0.title, amount: $0.amount)
-        }
-        let startRows = items.compactMap { i in
-            i.startDate.map { Row(id: i.id, date: $0, km: i.startKm, works: i.name, amount: 0) }
-        }
-        return (visitRows + startRows).sorted { $0.date > $1.date }
+        visits.map { Row(id: $0.id, date: $0.date, km: $0.odometer, works: $0.title, amount: $0.amount) }
     }
 }
 
 extension ServiceDue {
-    /// "через 2 680 км, около 12 марта", "до 14 мая", "пора, 320 км назад"
+    /// "через 1 203 км или 30 января", "через 2 680 км, около 12 марта", "до 14 мая", "пора, 320 км назад"
     var text: String {
         if isOverdue {
             if let leftKm, leftKm <= 0 { return leftKm > -1 ? "пора менять" : "пора, \((-leftKm).km) назад" }
-            return "пора, срок был \(calendarDate?.dayMonthSmart ?? "раньше")"
+            return "пора с \(calendarDate?.dayMonthSmart ?? "сегодняшнего дня")"
         }
-        if let leftKm {
-            if let mileageDate {
-                if let calendarDate, calendarDate < mileageDate { return "до \(calendarDate.dayMonthSmart)" }
-                return "через \(leftKm.km), около \(mileageDate.dayMonthSmart)"
-            }
-            if let calendarDate { return "через \(leftKm.km) или до \(calendarDate.dayMonthSmart)" }
-            return "через \(leftKm.km)"
+        guard let leftKm else {
+            guard let calendarDate else { return "без срока" }
+            return (Self.isFar(calendarDate) ? "" : "до ") + Self.day(calendarDate)
         }
-        return calendarDate.map { "до \($0.dayMonthSmart)" } ?? "без срока"
+        let km = "через \(max(leftKm, 1).km)"
+        if let calendarDate { return "\(km) или \(Self.day(calendarDate))" }
+        return mileageDate.map { "\(km), около \($0.dayMonthSmart)" } ?? km
+    }
+
+    private static func isFar(_ d: Date) -> Bool { d.daysFromToday > 330 }
+
+    /// Ближайший год понятен без цифр, дальше точный день не важен: "в марте 2028"
+    private static func day(_ d: Date) -> String {
+        isFar(d) ? "в \(d.monthPrepositional) \(Calendar.current.component(.year, from: d))" : d.dayMonth
     }
 }
 
@@ -231,6 +227,28 @@ extension Double {
 }
 
 enum CarActions {
+    /// В 2.0 последнюю замену вводили в каждом расходнике отдельно. Собираем их в записи обслуживания:
+    /// одинаковые дата и пробег — один визит
+    static func migrateStarts(_ ctx: ModelContext) {
+        let items = ((try? ctx.fetch(FetchDescriptor<ServiceItem>())) ?? []).filter { $0.startDate != nil }
+        guard !items.isEmpty else { return }
+        let groups = Dictionary(grouping: items) { i in
+            "\(Calendar.current.startOfDay(for: i.startDate ?? .now).timeIntervalSince1970)|\(i.startKm ?? 0)"
+        }
+        for group in groups.values {
+            let sorted = group.sorted { $0.createdAt < $1.createdAt }
+            let visit = ServiceVisit(date: sorted[0].startDate ?? .now,
+                                     works: sorted.map { .init(id: $0.id, name: $0.name) })
+            visit.odometer = sorted[0].startKm
+            ctx.insert(visit)
+            for i in sorted {
+                i.startDate = nil
+                i.startKm = nil
+            }
+        }
+        try? ctx.save()
+    }
+
     /// Записывает обслуживание вместе с тратой в «Расходах»
     static func save(_ visit: ServiceVisit, isNew: Bool, in ctx: ModelContext) {
         if isNew { ctx.insert(visit) }
