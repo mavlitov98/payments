@@ -10,6 +10,10 @@ extension EnvironmentValues {
 /// Мелкий текст прямо на фоне темы: обычный серый на цветном фоне теряется
 let onBackground = Color.white.opacity(0.78)
 
+/// Подложка полей и переключателей: системный серый iOS. Видна и на фоне темы, и на карточке,
+/// а цвет самой карточки на карточке сливается
+let controlFill = Color(hex: 0x767680).opacity(0.24)
+
 /// Шапка экрана: подзаголовок (для месяца — меню выбора) над большим заголовком,
 /// справа — стрелки месяца (если есть) и шестерёнка настроек
 struct ScreenHeader: View {
@@ -439,7 +443,7 @@ struct AmountField: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(shape)
         .onTapGesture { focused = true }
-        .background(shape.fill(AppTheme.current.card))
+        .background(shape.fill(controlFill))
         .overlay(shape.strokeBorder(focused ? accentBlue : .clear, lineWidth: 1.5))
         .animation(.snappy(duration: 0.2), value: focused)
         .onAppear { text = groupedAmount(text) }
@@ -554,7 +558,7 @@ struct ThemeSegmented<Value: Hashable>: View {
             }
         }
         .padding(4)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(AppTheme.current.card))
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(controlFill))
         .geometryGroup()
     }
 }
