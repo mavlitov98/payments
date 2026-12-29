@@ -61,6 +61,7 @@ struct PaymentsView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Payment.self) { CreditDetailView(payment: $0) }
         }
+        .preference(key: NestedPageKey.self, value: !path.isEmpty)
         .onChange(of: tabTap) { path = NavigationPath() }
         .sheet(item: $editing) { p in
             PaymentEditor(payment: p, suggestedMonth: month)

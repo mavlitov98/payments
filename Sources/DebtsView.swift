@@ -93,6 +93,7 @@ struct DebtsView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: DebtPerson.self) { DebtPersonView(person: $0) }
         }
+        .preference(key: NestedPageKey.self, value: !path.isEmpty)
         .onChange(of: tabTap) { path = NavigationPath() }
     }
 

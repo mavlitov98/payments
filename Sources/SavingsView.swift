@@ -41,6 +41,7 @@ struct GoalsView: View {
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Goal.self) { GoalDetailView(goal: $0) }
         }
+        .preference(key: NestedPageKey.self, value: !path.isEmpty)
         .onChange(of: tabTap) { path = NavigationPath() }
     }
 }

@@ -49,6 +49,7 @@ struct RootView: View {
     /// Экраны, которые уже созданы: они живут дальше, чтобы помнить прокрутку и открытые страницы
     @State private var ready: Set<AppTab> = [.payments]
     @State private var taps: [AppTab: Int] = [:]
+    @State private var swipe = SectionSwipe()
     @State private var filter = PaymentFilter.all
     @State private var month = Date.now.startOfMonth
     @State private var addPayment = false
@@ -67,6 +68,10 @@ struct RootView: View {
                 if ready.contains(t) { page(t) }
             }
         }
+        .gesture(SectionPan(swipe: swipe, tab: tab) { t in
+            ready.insert(t)
+            tab = t
+        })
         .overlay { dock }
         // Смена темы пересоздаёт экраны, чтобы все перекрасились
         .id(themeID)
@@ -128,15 +133,15 @@ struct RootView: View {
 
     /// Экран раздела. Скрытые стоят со своей стороны и въезжают оттуда при переходе
     private func page(_ t: AppTab) -> some View {
-        let on = t == tab
-        return screen(t)
+        screen(t)
             .environment(\.tabTap, taps[t, default: 0])
             .environment(\.addNew, { addNew(in: t) })
-            .opacity(on ? 1 : 0)
-            .offset(x: on || calm ? 0 : t.rawValue < tab.rawValue ? -36 : 36)
-            .allowsHitTesting(on)
-            .accessibilityHidden(!on)
-            .zIndex(on ? 1 : 0)
+            .onPreferenceChange(NestedPageKey.self) { [swipe] nested in
+                MainActor.assumeIsolated {
+                    if nested { swipe.nested.insert(t) } else { swipe.nested.remove(t) }
+                }
+            }
+            .modifier(SectionPlace(page: t, tab: tab, calm: calm, swipe: swipe))
     }
 
     @ViewBuilder
@@ -154,22 +159,32 @@ struct RootView: View {
     private var dock: some View {
         VStack(spacing: 0) {
             Spacer(minLength: 0)
-            Dock(tab: tab, select: open, add: { addNew(in: tab) }) {
-                // Первый пункт ближе всего к пальцу
-                Button { newExpense(nil) } label: { Label("Расход", systemImage: "basket") }
-                Button { newPayment(.all) } label: { Label("Платёж", systemImage: "calendar") }
-                Button { newPayment(.credits) } label: { Label("Кредит", systemImage: "creditcard") }
-                Button { newPayment(.subscriptions) } label: { Label("Подписка", systemImage: "arrow.triangle.2.circlepath") }
-                Button { addGoal = true } label: { Label("Цель", systemImage: "target") }
-                Button { newDebt(gave: true) } label: { Label("Долг", systemImage: "person.2") }
-            }
+                .allowsHitTesting(false)
+            Dock(tab: tab, select: open, add: { addNew(in: tab) }, menu: [
+                DockAction(title: "Расход", symbol: "basket") { newExpense(nil) },
+                DockAction(title: "Платёж", symbol: "calendar") { newPayment(.all) },
+                DockAction(title: "Кредит", symbol: "creditcard") { newPayment(.credits) },
+                DockAction(title: "Подписка", symbol: "arrow.triangle.2.circlepath") { newPayment(.subscriptions) },
+                DockAction(title: "Цель", symbol: "target") { addGoal = true },
+                DockAction(title: "Долг", symbol: "person.2") { newDebt(gave: true) }
+            ])
             .padding(.horizontal, 16)
             .padding(.bottom, 24)
+            .background(alignment: .bottom) {
+                // Содержимое гаснет к низу экрана, чтобы строки не читались сквозь стекло
+                LinearGradient(stops: [.init(color: AppTheme.current.background.opacity(0), location: 0),
+                                       .init(color: AppTheme.current.background.opacity(0.55), location: 0.55),
+                                       .init(color: AppTheme.current.background.opacity(0.9), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 130)
+                    .allowsHitTesting(false)
+            }
         }
         .ignoresSafeArea(.all, edges: .bottom)
     }
 
     private func open(_ t: AppTab) {
+        swipe.stop()
         if t == tab { return taps[t, default: 0] += 1 }
         ready.insert(t)
         withAnimation(calm ? .easeInOut(duration: 0.2) : .spring(duration: 0.42, bounce: 0.24)) { tab = t }
@@ -207,6 +222,7 @@ struct RootView: View {
         guard url.scheme == DeepLink.scheme else { return }
         let path = ([url.host ?? ""] + url.pathComponents.filter { $0 != "/" }).joined(separator: "/")
         func show(_ t: AppTab) {
+            swipe.stop()
             ready.insert(t)
             tab = t
         }
