@@ -181,7 +181,7 @@ struct PaymentsView: View {
             HStack(spacing: 12) {
                 Image(systemName: left.isEmpty ? "checkmark.circle.fill" : "calendar")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(left.isEmpty ? Color.green : accentBlue)
+                    .foregroundStyle(accentBlue)
                     .frame(width: 42, height: 42)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(accentBlue.opacity(0.2)))
@@ -196,7 +196,7 @@ struct PaymentsView: View {
                 Spacer(minLength: 8)
                 Text(sum.rubWhole)
                     .font(.body.weight(.bold))
-                    .foregroundStyle(left.isEmpty ? Color.primary : moneyOut)
+                    .foregroundStyle(left.isEmpty ? Color.secondary : moneyOut)
                     .monospacedDigit()
                     .fixedSize()
                 Image(systemName: "chevron.down")
@@ -313,12 +313,12 @@ struct PaymentRow: View {
 
     /// Статус под суммой: всегда короткий, чтобы не обрезался
     private var status: (text: String, color: Color, bold: Bool) {
-        if occurrence.isPaid { return ("оплачено", .green, false) }
+        if occurrence.isPaid { return ("оплачено", .secondary, false) }
         let d = occurrence.date.daysFromToday
         if d < 0 { return ("просрочен", overdueRed, true) }
-        if d == 0 { return ("сегодня", moneyOut, true) }
-        if d == 1 { return ("завтра", moneyOut, true) }
-        if d <= 7 { return ("через \(d) \(ruDays(d))", d <= 3 ? moneyOut : .secondary, d <= 3) }
+        if d == 0 { return ("сегодня", attention, true) }
+        if d == 1 { return ("завтра", attention, true) }
+        if d <= 7 { return ("через \(d) \(ruDays(d))", d <= 3 ? attention : .secondary, d <= 3) }
         return (occurrence.date.dayMonthShort, .secondary, false)
     }
 
@@ -365,7 +365,7 @@ struct PaymentRow: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 4) {
                 Text(occurrence.amount.rub)
-                    .foregroundStyle(occurrence.isPaid ? Color.primary : moneyOut)
+                    .foregroundStyle(occurrence.isPaid ? Color.secondary : moneyOut)
                     .font(.body.weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)
@@ -378,10 +378,10 @@ struct PaymentRow: View {
             Button(action: onToggle) {
                 ZStack {
                     if occurrence.isPaid {
-                        Circle().fill(Color.green)
+                        Circle().fill(accentBlue)
                         Image(systemName: "checkmark")
                             .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AppTheme.current.onAccent)
                     } else {
                         Circle().strokeBorder(.white.opacity(0.4), lineWidth: 2)
                     }

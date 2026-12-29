@@ -31,8 +31,9 @@ enum WidgetSync {
             : Allocator.compute(ledger: ledger, incomes: incomes, period: period, balance: balanceLoad)
 
         var s = WidgetSnapshot()
-        s.theme = AppTheme.current.id
-        s.look = look(AppTheme.currentLook)
+        let theme = AppTheme.current
+        s.theme = theme.rawValue
+        s.look = theme.widget
         s.period = period
         s.hasIncomes = !incomes.regular.isEmpty
 
@@ -112,12 +113,6 @@ enum WidgetSync {
 
         SharedStore.save(s)
         WidgetCenter.shared.reloadAllTimelines()
-    }
-
-    /// Виджеты берут из темы только цвета: пятна света вместо картинки
-    private static func look(_ l: ThemeLook) -> WLook {
-        WLook(bg: l.tint.mixed(.black, 0.78).hex, glow: l.tint.mixed(l.top, 0.4).mixed(.black, 0.25).hex,
-              glow2: l.tint.mixed(l.bottom, 0.4).mixed(.black, 0.25).hex, accent: l.accent.hex)
     }
 
     private static func badge(_ p: Payment) -> WBadge {

@@ -1,348 +1,307 @@
 import SwiftUI
 import UIKit
-import CoreImage
 
-extension Color {
-    init(_ c: RGB) { self.init(hex: c.hex) }
+/// Тема оформления: спокойный фон с мягким светом, полупрозрачные карточки и цвет кнопок
+enum AppTheme: String, CaseIterable, Identifiable {
+    case black, titan, night, dusk, pine
+    var id: String { rawValue }
 
-    /// 0xRRGGBB
-    var hex: UInt32 {
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a)
-        return RGB(Double(r) * 255, Double(g) * 255, Double(b) * 255).hex
+    static let storageKey = "theme"
+
+    static var current: AppTheme {
+        AppTheme(rawValue: UserDefaults.standard.string(forKey: storageKey) ?? "") ?? .black
+    }
+
+    var title: String {
+        switch self {
+        case .black: "Чёрный"
+        case .titan: "Титан"
+        case .night: "Полночь"
+        case .dusk: "Сумерки"
+        case .pine: "Сосна"
+        }
+    }
+
+    /// Цвет сверху и снизу экрана, под пятнами света
+    var base: (top: UInt32, bottom: UInt32) {
+        switch self {
+        case .black: (0x000000, 0x000000)
+        case .titan: (0x141312, 0x141312)
+        case .night: (0x0E1830, 0x070B17)
+        case .dusk: (0x17122A, 0x17122A)
+        case .pine: (0x0D211C, 0x07110F)
+        }
+    }
+
+    /// Пятно света: центр и радиусы в долях экрана, цвет от центра к краю
+    struct Glow {
+        let x, y, rx, ry: CGFloat
+        let stops: [(color: UInt32, opacity: Double, at: CGFloat)]
+    }
+
+    var glows: [Glow] {
+        switch self {
+        case .black: []
+        case .titan:
+            [Glow(x: 0.5, y: -0.08, rx: 1.2, ry: 0.6,
+                  stops: [(0x5A534A, 1, 0), (0x35312D, 1, 0.38), (0x1B1917, 1, 0.72), (0x141312, 1, 1)])]
+        case .night:
+            [Glow(x: 0.82, y: -0.06, rx: 1.1, ry: 0.55,
+                  stops: [(0x2A4C86, 1, 0), (0x1D3460, 0.55, 0.42), (0x0C1428, 0, 0.78)])]
+        case .dusk:
+            [Glow(x: 0.5, y: 1.08, rx: 1.1, ry: 0.5, stops: [(0x2F3B7A, 1, 0), (0x22285A, 0, 0.75)]),
+             Glow(x: 1, y: 0.14, rx: 0.9, ry: 0.5, stops: [(0x7E4058, 1, 0), (0x5A2A44, 0, 0.72)]),
+             Glow(x: 0.12, y: -0.04, rx: 0.9, ry: 0.46, stops: [(0x6B4180, 1, 0), (0x5C3874, 0, 0.78)])]
+        case .pine:
+            [Glow(x: 0.2, y: -0.08, rx: 1.2, ry: 0.58,
+                  stops: [(0x2F6A58, 1, 0), (0x1C463A, 0.55, 0.42), (0x0A1A16, 0, 0.78)])]
+        }
+    }
+
+    /// Заливка карточек и строк форм
+    var card: Color {
+        switch self {
+        case .black: Color(hex: 0x1C1C1E)
+        case .titan: Color(hex: 0xFFF8EE).opacity(0.085)
+        case .night: Color(hex: 0x96B4FF).opacity(0.10)
+        case .dusk: .white.opacity(0.10)
+        case .pine: Color(hex: 0xBEFFE4).opacity(0.085)
+        }
+    }
+
+    private var accentHex: UInt32 {
+        switch self {
+        case .black: 0x0A84FF
+        case .titan: 0xE5CDA8
+        case .night: 0x7DB2FF
+        case .dusk: 0xFFB3A0
+        case .pine: 0x8FE3BF
+        }
+    }
+
+    var accent: Color { Color(hex: accentHex) }
+
+    /// Текст на кнопке цвета темы: белый только на синем, остальные цвета светлые
+    var onAccent: Color { self == .black ? .white : Color(hex: 0x0B0C0F) }
+
+    /// Подложка под галочкой выбранного значка
+    var background: Color { Color(hex: base.bottom) }
+
+    /// Цвета для виджетов
+    var widget: WLook {
+        let c: (bg: UInt32, glow: UInt32, glow2: UInt32) = switch self {
+        case .black: (0x1C1C1E, 0x1C1C1E, 0x1C1C1E)
+        case .titan: (0x1F1C1A, 0x5A534A, 0x35312D)
+        case .night: (0x0C1428, 0x1D3460, 0x2A4C86)
+        case .dusk: (0x17122A, 0x6B4180, 0x7E4058)
+        case .pine: (0x0A1A16, 0x2F6A58, 0x1C463A)
+        }
+        return WLook(bg: c.bg, glow: c.glow, glow2: c.glow2, accent: accentHex, lightText: self == .black)
+    }
+
+    /// После обновления: выбирает героя значка по старой теме и убирает то, что осталось от конструктора
+    static func migrate() {
+        let d = UserDefaults.standard
+        if d.string(forKey: IconHero.storageKey) == nil {
+            let old = d.string(forKey: storageKey) ?? ""
+            d.set((["krabs", "cash"].contains(old) ? IconHero.krabs : .scrooge).rawValue, forKey: IconHero.storageKey)
+        }
+        for key in ["customThemes", "themeRevision"] { d.removeObject(forKey: key) }
+        try? FileManager.default.removeItem(at: .applicationSupportDirectory.appending(path: "ThemePhotos"))
     }
 }
 
-// MARK: - Выбранная и свои темы
+/// Кто на значке приложения. Цвет за ним берётся из темы
+enum IconHero: String, CaseIterable, Identifiable {
+    case scrooge, krabs
+    var id: String { rawValue }
 
-extension AppTheme {
-    static let storageKey = "theme"
-    static let customKey = "customThemes"
-    /// Растёт при каждом изменении своей темы, чтобы экраны перекрасились и при том же имени
-    static let revisionKey = "themeRevision"
+    static let storageKey = "iconHero"
 
-    private static var cache: (id: String, theme: AppTheme, look: ThemeLook)?
-
-    private static func load() -> (id: String, theme: AppTheme, look: ThemeLook) {
-        let raw = UserDefaults.standard.string(forKey: storageKey) ?? ""
-        if let c = cache, c.id == raw { return c }
-        // Незнакомое имя (темы прошлых версий) — это Скрудж
-        let theme = all.first { $0.id == raw } ?? presets[0]
-        let new = (id: raw, theme: theme, look: ThemeLook(theme))
-        cache = new
-        return new
+    static var current: IconHero {
+        IconHero(rawValue: UserDefaults.standard.string(forKey: storageKey) ?? "") ?? .scrooge
     }
 
-    static var current: AppTheme { load().theme }
-    static var currentLook: ThemeLook { load().look }
-    static var all: [AppTheme] { custom + presets }
+    var title: String { self == .scrooge ? "Скрудж" : "Крабс" }
 
-    static var custom: [AppTheme] {
-        guard let data = UserDefaults.standard.data(forKey: customKey) else { return [] }
-        return (try? JSONDecoder().decode([AppTheme].self, from: data)) ?? []
+    /// Имя альтернативного значка; nil — основной
+    func iconName(_ theme: AppTheme) -> String? {
+        self == .scrooge && theme == .black ? nil : "AppIcon-\(rawValue)-\(theme.rawValue)"
     }
 
-    var isCustom: Bool { !Self.presets.contains { $0.id == id } }
-
-    static func select(_ id: String) { UserDefaults.standard.set(id, forKey: storageKey) }
-
-    /// Сохраняет свою тему и включает её
-    static func save(_ theme: AppTheme) {
-        var list = custom
-        if let i = list.firstIndex(where: { $0.id == theme.id }) { list[i] = theme } else { list.insert(theme, at: 0) }
-        select(theme.id)
-        replaceCustom(list)
-    }
-
-    static func delete(_ theme: AppTheme) {
-        if current.id == theme.id { select(presets[0].id) }
-        replaceCustom(custom.filter { $0.id != theme.id })
-    }
-
-    static func replaceCustom(_ list: [AppTheme]) {
-        let d = UserDefaults.standard
-        if let data = try? JSONEncoder().encode(list) { d.set(data, forKey: customKey) }
-        cache = nil
-        d.set(d.integer(forKey: revisionKey) + 1, forKey: revisionKey)
-        ThemePhotos.clean()
-    }
-
-    /// Копия под свободным именем: «Крабс 2», «Крабс 3»
-    func copy() -> AppTheme {
-        var t = self
-        t.id = UUID().uuidString
-        var words = title.split(separator: " ")
-        if words.count > 1, let last = words.last, Int(last) != nil { words.removeLast() }
-        let base = words.joined(separator: " ")
-        let names = Set(Self.all.map(\.title))
-        var n = 2
-        while names.contains("\(base) \(n)") { n += 1 }
-        t.title = "\(base) \(n)"
-        return t
-    }
-
-    /// Цвет под картинкой и вокруг выбранного значка
-    var background: Color { kind == .picture ? Color(hex: 0x08080C) : Color(look.bottom) }
-    var accent: Color { Color(look.accent) }
-    /// Текст на кнопке цвета темы: все цвета кнопок светлые, белый на них не читается
-    var onAccent: Color { Color(hex: 0x0C0D10) }
-    /// Заливка карточек и строк форм
-    var card: Color { Color(look.card).opacity(look.cardOpacity) }
-
-    var look: ThemeLook {
-        let c = Self.load()
-        return c.theme == self ? c.look : ThemeLook(self)
-    }
+    func preview(_ theme: AppTheme) -> Image { Image("Icon-\(rawValue)-\(theme.rawValue)") }
 }
 
 /// Цвет акцента текущей темы (кнопки, полосы, выделения)
-var accentBlue: Color { Color(AppTheme.currentLook.accent) }
+var accentBlue: Color { AppTheme.current.accent }
 
 enum AppIconManager {
     /// Пока открыт выбор тем, значок не трогаем: iOS на каждую смену показывает своё окно
     static var paused = false
 
-    /// Ставит значок темы. iOS сама покажет системное уведомление о смене.
+    /// Ставит значок по выбранным теме и герою. iOS сама покажет уведомление о смене.
     @MainActor
-    static func apply(_ theme: AppTheme) {
-        let app = UIApplication.shared, name = theme.iconName
+    static func apply() {
+        let app = UIApplication.shared, name = IconHero.current.iconName(.current)
         guard !paused, app.supportsAlternateIcons, app.alternateIconName != name else { return }
         app.setAlternateIconName(name) { _ in }
     }
 }
 
-// MARK: - Картинки фона
-
-/// Свои фото для фона: файлы в папке приложения
-enum ThemePhotos {
-    private static var folder: URL {
-        let url = URL.applicationSupportDirectory.appending(path: "ThemePhotos", directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
-
-    static func data(_ name: String) -> Data? { try? Data(contentsOf: folder.appending(path: name)) }
-
-    static func write(_ data: Data, name: String) {
-        // Имя приходит и из резервной копии: берём только последнюю часть пути
-        try? data.write(to: folder.appending(path: (name as NSString).lastPathComponent), options: .atomic)
-    }
-
-    /// Уменьшает и сохраняет фото; возвращает имя файла и средний цвет
-    static func add(_ image: UIImage) -> (name: String, color: UInt32)? {
-        guard let data = compressedPhoto(image), let small = UIImage(data: data) else { return nil }
-        let name = UUID().uuidString + ".jpg"
-        write(data, name: name)
-        return (name, average(small))
-    }
-
-    /// Удаляет фото, которых нет ни в одной теме
-    static func clean() {
-        let used = Set(AppTheme.custom.compactMap(\.photo))
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where !used.contains(name) {
-            try? FileManager.default.removeItem(at: folder.appending(path: name))
-        }
-    }
-
-    private static func average(_ image: UIImage) -> UInt32 {
-        var p = [UInt8](repeating: 0, count: 4)
-        guard let cg = image.cgImage,
-              let ctx = CGContext(data: &p, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-                                  space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return 0x808080 }
-        ctx.interpolationQuality = .medium
-        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        return RGB(Double(p[0]), Double(p[1]), Double(p[2])).hex
-    }
-}
-
-/// Картинки фона: исходные, уменьшенные для плиток и заранее размытые, чтобы прокрутка не тормозила
-enum ThemePicture {
-    private static let cache: NSCache<NSString, UIImage> = {
-        let c = NSCache<NSString, UIImage>()
-        c.countLimit = 14
-        return c
-    }()
-
-    private static func key(_ t: AppTheme) -> String {
-        t.picture == .photo ? "photo-\(t.photo ?? "")" : t.picture.rawValue
-    }
-
-    private static func cached(_ key: String, _ make: () -> UIImage?) -> UIImage? {
-        if let hit = cache.object(forKey: key as NSString) { return hit }
-        guard let image = make() else { return nil }
-        cache.setObject(image, forKey: key as NSString)
-        return image
-    }
-
-    static func full(_ t: AppTheme) -> UIImage? {
-        if t.picture != .photo { return UIImage(named: "Background-" + t.picture.rawValue) }
-        return cached(key(t)) { t.photo.flatMap(ThemePhotos.data).flatMap(UIImage.init(data:)) }
-    }
-
-    static func thumb(_ t: AppTheme) -> UIImage? {
-        cached("thumb-" + key(t)) {
-            guard let img = full(t) else { return nil }
-            let w: CGFloat = 480
-            return img.preparingThumbnail(of: CGSize(width: w, height: w * img.size.height / max(img.size.width, 1)))
-        }
-    }
-
-    /// Размытая копия для постоянного фона; `radius` — в точках экрана шириной около 400
-    static func blurred(_ t: AppTheme) -> UIImage? {
-        guard t.blur > 0 else { return full(t) }
-        return cached("blur\(t.blur)-" + key(t)) {
-            guard let cg = full(t)?.cgImage else { return nil }
-            let source = CIImage(cgImage: cg)
-            let sigma = t.blur * source.extent.width / 400
-            let out = source.clampedToExtent().applyingGaussianBlur(sigma: sigma).cropped(to: source.extent)
-            return CIContext().createCGImage(out, from: source.extent).map { UIImage(cgImage: $0) }
-        }
-    }
-}
-
-// MARK: - Рисование
-
-/// Узор поверх фона
-struct ThemePattern: View {
-    let pattern: AppTheme.Pattern
-    var scale: CGFloat = 1
-
-    var body: some View {
-        Canvas { ctx, size in
-            let line = StrokeStyle(lineWidth: 2.5 * scale, lineCap: .round)
-            func fill(_ w: CGFloat, _ h: CGFloat, _ make: (inout Path) -> Void) {
-                var tile = Path()
-                make(&tile)
-                for y in stride(from: 0, to: size.height, by: h * scale) {
-                    for x in stride(from: 0, to: size.width, by: w * scale) {
-                        let p = tile.applying(CGAffineTransform(translationX: x, y: y).scaledBy(x: scale, y: scale))
-                        if pattern == .dot {
-                            ctx.fill(p, with: .color(.white))
-                        } else {
-                            ctx.stroke(p, with: .color(.white), style: line)
-                        }
-                    }
-                }
-            }
-            switch pattern {
-            case .none: break
-            case .dollar:
-                fill(96, 96) { p in
-                    for (x, y, angle) in [(24.0, 26.0, -14.0), (72, 74, 12)] {
-                        p.addPath(Self.dollar, transform: CGAffineTransform(translationX: x, y: y)
-                            .rotated(by: angle * .pi / 180))
-                    }
-                }
-            case .coin:
-                fill(96, 96) { p in
-                    for c in [26.0, 74] {
-                        for r in [15.0, 9] { p.addEllipse(in: CGRect(x: c - r, y: c - r, width: r * 2, height: r * 2)) }
-                    }
-                }
-            case .wave:
-                fill(60, 30) { p in
-                    p.move(to: CGPoint(x: 0, y: 12))
-                    p.addCurve(to: CGPoint(x: 30, y: 12), control1: CGPoint(x: 15, y: 0), control2: CGPoint(x: 15, y: 0))
-                    p.addCurve(to: CGPoint(x: 60, y: 12), control1: CGPoint(x: 45, y: 24), control2: CGPoint(x: 45, y: 24))
-                }
-            case .dot:
-                fill(24, 24) { $0.addEllipse(in: CGRect(x: 6, y: 6, width: 4, height: 4)) }
-            case .line:
-                fill(24, 24) { p in
-                    p.move(to: CGPoint(x: 0, y: 24))
-                    p.addLine(to: CGPoint(x: 24, y: 0))
-                }
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    private static let dollar = Path { p in
-        p.move(to: CGPoint(x: 0, y: -15))
-        p.addLine(to: CGPoint(x: 0, y: 15))
-        p.move(to: CGPoint(x: 8, y: -6))
-        p.addCurve(to: CGPoint(x: -8, y: -5), control1: CGPoint(x: 5, y: -12), control2: CGPoint(x: -8, y: -12))
-        p.addCurve(to: CGPoint(x: 8, y: 6), control1: CGPoint(x: -8, y: 1), control2: CGPoint(x: 8, y: -1))
-        p.addCurve(to: CGPoint(x: -9, y: 6), control1: CGPoint(x: 8, y: 12), control2: CGPoint(x: -6, y: 12))
-    }
-}
-
-/// Фон темы. Для плиток берётся маленькая картинка, для конструктора размытие считается на лету
+/// Фон темы: переход и пятна света, как на обоях iOS
 struct ThemeBackdrop: View {
-    enum Mode { case screen, live, tile }
-
     let theme: AppTheme
-    var mode = Mode.screen
 
     var body: some View {
-        let look = theme.look
-        if theme.kind == .picture {
-            Color(hex: 0x08080C)
-                .overlay {
-                    if let image {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                            .blur(radius: mode == .live ? theme.blur : mode == .tile ? theme.blur * 0.4 : 0, opaque: true)
+        LinearGradient(colors: [Color(hex: theme.base.top), Color(hex: theme.base.bottom)],
+                       startPoint: .top, endPoint: .bottom)
+            .overlay {
+                Canvas { ctx, size in
+                    for g in theme.glows {
+                        var c = ctx
+                        c.translateBy(x: g.x * size.width, y: g.y * size.height)
+                        c.scaleBy(x: g.rx * size.width, y: g.ry * size.height)
+                        let gradient = Gradient(stops: g.stops.map {
+                            .init(color: Color(hex: $0.color).opacity($0.opacity), location: $0.at)
+                        })
+                        c.fill(Path(ellipseIn: CGRect(x: -1, y: -1, width: 2, height: 2)),
+                               with: .radialGradient(gradient, center: .zero, startRadius: 0, endRadius: 1))
                     }
                 }
-                .overlay(Color.black.opacity(1 - look.brightness))
+            }
+            .clipped()
+    }
+}
+
+// MARK: - Экран «Оформление»
+
+/// Пять тем и герой значка. Нажал — сразу применилось
+struct AppearanceView: View {
+    @AppStorage(AppTheme.storageKey) private var themeRaw = ""
+    @AppStorage(IconHero.storageKey) private var heroRaw = ""
+
+    private var theme: AppTheme { AppTheme(rawValue: themeRaw) ?? .black }
+    private var hero: IconHero { IconHero(rawValue: heroRaw) ?? .scrooge }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 3), spacing: 18) {
+                    ForEach(AppTheme.allCases) { t in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.35)) { themeRaw = t.rawValue }
+                        } label: {
+                            ThemeTile(theme: t, selected: t == theme)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Тема \(t.title)")
+                        .accessibilityAddTraits(t == theme ? .isSelected : [])
+                    }
+                }
+                HStack(spacing: 44) {
+                    ForEach(IconHero.allCases) { h in
+                        Button { withAnimation(.snappy) { heroRaw = h.rawValue } } label: { heroTile(h) }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Значок \(h.title)")
+                            .accessibilityAddTraits(h == hero ? .isSelected : [])
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 18)
+                .card(26)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 30)
+        }
+        .scrollIndicators(.hidden)
+        .background(AppBackground(theme: theme))
+        .tint(theme.accent)
+        .navigationTitle("Оформление")
+        .navigationBarTitleDisplayMode(.inline)
+        // Значок меняем один раз, когда с выбором определились
+        .onAppear { AppIconManager.paused = true }
+        .onDisappear {
+            AppIconManager.paused = false
+            AppIconManager.apply()
+        }
+    }
+
+    private func heroTile(_ h: IconHero) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 19, style: .continuous)
+        return VStack(spacing: 10) {
+            h.preview(theme)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 84, height: 84)
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(.white.opacity(0.18), lineWidth: 1))
+                .selectionRing(h == hero, radius: 19, color: theme.accent)
+            Text(h.title).font(.subheadline.weight(h == hero ? .bold : .medium))
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+private extension View {
+    /// Кольцо выбранного: рядом с плиткой, а не поверх неё
+    func selectionRing(_ on: Bool, radius: CGFloat, color: Color) -> some View {
+        overlay {
+            RoundedRectangle(cornerRadius: radius + 5, style: .continuous)
+                .strokeBorder(on ? color : .clear, lineWidth: 2.5)
+                .padding(-5)
+        }
+    }
+}
+
+/// Маленький экран в цветах темы
+private struct ThemeTile: View {
+    let theme: AppTheme
+    let selected: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        VStack(spacing: 12) {
+            ThemeBackdrop(theme: theme)
                 .overlay(alignment: .top) {
-                    // Под шапкой своё фото темнее: там заголовок лежит прямо на нём
-                    if theme.picture == .photo, mode != .tile {
-                        LinearGradient(colors: [.black.opacity(0.45), .clear], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 220)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Capsule().fill(.white).frame(width: 52, height: 9).padding(.bottom, 5)
+                        block {
+                            VStack(alignment: .leading, spacing: 11) {
+                                Capsule().fill(.white).frame(width: 40, height: 8)
+                                Capsule().fill(.white.opacity(0.14))
+                                    .overlay(alignment: .leading) { Capsule().fill(theme.accent).frame(width: 46) }
+                                    .frame(height: 5)
+                            }
+                            .padding(.horizontal, 10)
+                        }
+                        block { Color.clear }
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.top, 20)
                 }
-                .clipped()
-        } else {
-            LinearGradient(colors: [Color(look.top), Color(look.bottom)], startPoint: .top, endPoint: .bottom)
-                .overlay {
-                    if theme.pattern != .none {
-                        ThemePattern(pattern: theme.pattern, scale: mode == .tile ? 0.7 : 1).opacity(0.13)
+                .overlay(alignment: .bottom) {
+                    HStack(spacing: 5) {
+                        Capsule().fill(.white.opacity(0.16))
+                        Circle().fill(.white.opacity(0.16)).frame(width: 22)
                     }
+                    .frame(height: 22)
+                    .padding(10)
                 }
-                .clipped()
+                .frame(height: 196)
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(.white.opacity(0.18), lineWidth: 1))
+                .selectionRing(selected, radius: 24, color: theme.accent)
+                .contentShape(shape)
+            Text(theme.title).font(.subheadline.weight(selected ? .bold : .medium))
         }
+        .foregroundStyle(.white)
     }
 
-    private var image: UIImage? {
-        switch mode {
-        case .screen: ThemePicture.blurred(theme)
-        case .live: ThemePicture.full(theme)
-        case .tile: ThemePicture.thumb(theme)
-        }
-    }
-}
-
-/// Значок приложения, как он выглядит с этой темой
-struct ThemeIcon: View {
-    let hero: AppTheme.Hero
-    let plate: Int
-    let size: CGFloat
-
-    init(theme: AppTheme, size: CGFloat) {
-        hero = theme.hero
-        plate = theme.look.plate
-        self.size = size
-    }
-
-    var body: some View {
-        PlateGradient(index: plate)
-            .overlay { Image("Hero-" + hero.rawValue).resizable().scaledToFit() }
-            .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
-            .accessibilityHidden(true)
-    }
-}
-
-struct PlateGradient: View {
-    let index: Int
-
-    var body: some View {
-        let p = AppTheme.plates[index]
-        LinearGradient(colors: [Color(hex: p.top), Color(hex: p.bottom)], startPoint: .top, endPoint: .bottom)
+    private func block<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(theme.card)
+            .overlay(content: content)
+            .frame(height: 50)
     }
 }

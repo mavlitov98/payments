@@ -273,7 +273,7 @@ private struct GoalCard: View {
                         .contentTransition(.numericText())
                     Spacer(minLength: 4)
                     Text(book.lateness(goal) == nil ? term : "не успеваешь")
-                        .foregroundStyle(ready ? Color.green : book.lateness(goal) == nil ? Color.secondary : moneyOut)
+                        .foregroundStyle(ready ? Color.green : book.lateness(goal) == nil ? Color.secondary : attention)
                         .fontWeight(ready ? .semibold : .regular)
                 }
                 .font(.footnote)
@@ -586,7 +586,7 @@ private struct DepositEditor: View {
                 HStack(spacing: 4) {
                     Text(text)
                         .fontWeight(.semibold)
-                        .foregroundStyle(short ? moneyOut : .white)
+                        .foregroundStyle(short ? attention : .white)
                         .contentTransition(.numericText())
                     if !goal.isJar && !short {
                         Text("из \(goal.target.rubWhole)").foregroundStyle(.secondary)
@@ -722,7 +722,7 @@ struct GoalEditor: View {
                             Spacer(minLength: 12)
                             Text(finish.inMonth)
                                 .fontWeight(.semibold)
-                                .foregroundStyle(late ? moneyOut : accentBlue)
+                                .foregroundStyle(late ? attention : accentBlue)
                                 .contentTransition(.numericText())
                         }
                         .frame(minHeight: 32)

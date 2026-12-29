@@ -164,7 +164,7 @@ struct CreditCard: View {
                 Spacer()
                 Text(payment.interestRate > 0 ? percentText(payment.interestRate) : "ставка?")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(payment.interestRate > 0 ? Color.white : moneyOut)
+                    .foregroundStyle(payment.interestRate > 0 ? Color.white : attention)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
                     .background(Capsule().fill(.white.opacity(0.12)))
@@ -247,7 +247,7 @@ struct CreditDetailView: View {
                             .card(22)
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(moneyOut)
+                    .foregroundStyle(attention)
                 }
 
                 structure(balance: balance, base: base)
@@ -294,7 +294,7 @@ struct CreditDetailView: View {
                     StatCell(label: "Платёж", value: payment.amount.rub)
                     StatCell(label: "Ставка",
                              value: payment.interestRate > 0 ? percentText(payment.interestRate) + " годовых" : "не указана",
-                             color: payment.interestRate > 0 ? .primary : moneyOut)
+                             color: payment.interestRate > 0 ? .primary : attention)
                 }
                 GridRow {
                     StatCell(label: "Осталось", value: "\(n) \(ruPayments(n))")
@@ -325,7 +325,7 @@ struct CreditDetailView: View {
                 HStack(spacing: 2) {
                     Rectangle().fill(accentBlue)
                         .frame(width: max(2, (geo.size.width - 2) * balance / total))
-                    Rectangle().fill(moneyOut)
+                    Rectangle().fill(attention)
                 }
             }
             .frame(height: 10)
@@ -333,7 +333,7 @@ struct CreditDetailView: View {
             HStack {
                 legend(accentBlue, "Долг", balance.rubWhole)
                 Spacer()
-                legend(moneyOut, "Проценты", base.interest.rubWhole)
+                legend(attention, "Проценты", base.interest.rubWhole)
             }
         }
         .padding(20)
@@ -430,7 +430,7 @@ struct CreditDetailView: View {
                 } else if hasInput {
                     Text("Укажи ставку кредита, чтобы посчитать эффект")
                         .font(.footnote)
-                        .foregroundStyle(moneyOut)
+                        .foregroundStyle(attention)
                 } else {
                     Text(regular
                          ? "Сколько готов вносить каждый месяц сверх обычного платежа — посчитаю, когда закончится кредит и сколько сэкономишь."

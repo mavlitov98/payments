@@ -137,7 +137,7 @@ struct GoalPlan: View {
         }
         return Text(text)
             .font(.footnote)
-            .foregroundStyle(short == nil ? Color.secondary : moneyOut)
+            .foregroundStyle(short == nil ? Color.secondary : attention)
             .monospacedDigit()
             .contentTransition(.opacity)
             .lineLimit(1)
@@ -170,7 +170,7 @@ struct GoalPlan: View {
         HStack(spacing: 12) {
             Text(termText)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(isLate || forecast?.finish == nil ? moneyOut : Color.green)
+                .foregroundStyle(isLate || forecast?.finish == nil ? attention : Color.green)
                 .contentTransition(.numericText())
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -304,7 +304,7 @@ private struct PlanChart: View {
                             .frame(width: w, height: 1)
                     }
                     if showDeadline {
-                        VLine().stroke(moneyOut, style: StrokeStyle(lineWidth: 2, dash: [5, 5]))
+                        VLine().stroke(attention, style: StrokeStyle(lineWidth: 2, dash: [5, 5]))
                             .frame(width: 2, height: height)
                             .offset(x: w * CGFloat(toDeadline / span) - 1)
                     }

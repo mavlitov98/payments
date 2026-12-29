@@ -100,9 +100,9 @@ struct Pal {
     var fg: Color { full ? .white : .primary }
     var sub: Color { full ? .white.opacity(0.6) : .secondary }
     var accent: Color { full ? Color(rgb: theme.accent) : .primary }
-    var onAccent: Color { .black }
+    var onAccent: Color { full && theme.lightText ? .white : .black }
     var pos: Color { full ? Color(rgb: 0x7EE2A0) : .primary }
-    var neg: Color { full ? Color(rgb: 0xFFC266) : .primary }
+    var neg: Color { full ? .white : .primary }
     var warn: Color { full ? Color(rgb: 0xFF9F0A) : .primary }
     var red: Color { full ? Color(rgb: 0xFF5A5F) : .primary }
     var glass: Color { .white.opacity(full ? 0.12 : 0.16) }
@@ -206,15 +206,12 @@ struct BadgeView: View {
 
     private var plate: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.29, style: .continuous)
-        // Буква банка — на фирменном цвете; символ категории — цветной глиф на стекле
-        let glass = pal.full && badge.symbol != nil
+        // Буква банка — на фирменном цвете; символ категории — белый на цветной плитке
+        let glyph = pal.full && badge.symbol != nil
         let tint = Color(rgb: badge.color)
         return ZStack {
-            if glass {
-                shape.fill(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.05)],
-                                          startPoint: .topLeading, endPoint: .bottomTrailing))
-                shape.fill(tint.opacity(0.08))
-                shape.strokeBorder(.white.opacity(0.18), lineWidth: 0.8)
+            if glyph {
+                shape.fill(TileFill.gradient(tint))
             } else {
                 shape.fill(pal.full ? tint : .white.opacity(0.18))
             }
@@ -227,8 +224,7 @@ struct BadgeView: View {
                         .minimumScaleFactor(0.6)
                 }
             }
-            .foregroundStyle(glass ? tint : pal.full ? (badge.darkText ? Color.black : Color.white) : pal.fg)
-            .shadow(color: glass ? tint.opacity(0.55) : .clear, radius: size * 0.1)
+            .foregroundStyle(glyph ? .white : pal.full ? (badge.darkText ? Color.black : Color.white) : pal.fg)
         }
         .frame(width: size, height: size)
     }

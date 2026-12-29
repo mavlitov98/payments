@@ -241,7 +241,7 @@ enum ExpenseCategory: String, CaseIterable, Identifiable {
 
 // MARK: - Палитра значков
 
-/// Светлые сочные оттенки: читаются цветным глифом на тёмном стекле
+/// Оттенки значков; плитка сама делает их плотнее, чтобы белый рисунок читался
 enum Tint {
     static let orange = Color(hex: 0xFFB547), amber = Color(hex: 0xFFD95A), cyan = Color(hex: 0x6FD8FF)
     static let violet = Color(hex: 0xC99BFF), blue = Color(hex: 0x6EA8FF), green = Color(hex: 0x5EE38A)
@@ -256,24 +256,7 @@ enum Tint {
     static let lavender = Color(hex: 0xB8A6FF), olive = Color(hex: 0xC6D98A), plum = Color(hex: 0xE09BE8)
 }
 
-// MARK: - Плитки-значки (стекло)
-
-/// Стеклянная подложка: светлый градиент, лёгкий оттенок цвета, блик-рамка и тень
-struct GlassTileBackground<S: InsettableShape>: View {
-    let shape: S
-    let color: Color
-    var size: CGFloat = 40
-
-    var body: some View {
-        ZStack {
-            shape.fill(LinearGradient(colors: [.white.opacity(0.15), .white.opacity(0.04)],
-                                      startPoint: .topLeading, endPoint: .bottomTrailing))
-            shape.fill(color.opacity(0.07))
-            shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.30), .white.opacity(0.07)],
-                                              startPoint: .top, endPoint: .bottom), lineWidth: 1)
-        }
-    }
-}
+// MARK: - Плитки-значки
 
 /// Прогрев символов категорий при запуске: первая загрузка SF Symbols идёт не в момент открытия окна
 enum SymbolWarmup {
@@ -286,35 +269,21 @@ enum SymbolWarmup {
     }
 }
 
-/// Цветной глиф со свечением
-struct GlowGlyph: View {
-    let symbol: String
-    let color: Color
-    var size: CGFloat = 40
-
-    var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: size * 0.44, weight: .semibold))
-            .foregroundStyle(color)
-            .shadow(color: color.opacity(0.6), radius: size * 0.11)
-    }
-}
-
+/// Значок как в настройках iOS: белый рисунок на цветной плитке
 struct SymbolTile: View {
     let symbol: String
     let color: Color
     var size: CGFloat = 40
 
     var body: some View {
-        ZStack {
-            GlassTileBackground(shape: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous),
-                                color: color, size: size)
-            GlowGlyph(symbol: symbol, color: color, size: size)
-        }
-        .frame(width: size, height: size)
-        // Плитка рисуется одним слоем через Metal: свечение глифа не пересчитывается
-        // отдельным проходом на каждой из десятков плиток (иначе окно категорий открывалось с фризом)
-        .drawingGroup()
+        RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+            .fill(TileFill.gradient(color))
+            .overlay {
+                Image(systemName: symbol)
+                    .font(.system(size: size * 0.46, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            .frame(width: size, height: size)
     }
 }
 
@@ -336,7 +305,7 @@ struct BankTile: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
     }
 }
 
@@ -350,7 +319,7 @@ struct PaymentIcon: View {
         if icon == "custom", let image, let ui = UIImage(data: image) {
             Image(uiImage: ui).resizable().scaledToFill()
                 .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
         } else if icon.hasPrefix("bank:"), let bank = Banks.byId(String(icon.dropFirst(5))) {
             BankTile(bank: bank, size: size)
         } else {

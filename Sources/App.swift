@@ -59,7 +59,6 @@ struct RootView: View {
     @State private var showSettings = false
     @State private var addDebt = false
     @AppStorage(AppTheme.storageKey) private var themeID = ""
-    @AppStorage(AppTheme.revisionKey) private var themeRevision = 0
 
     var body: some View {
         TabView(selection: $tab) {
@@ -81,7 +80,7 @@ struct RootView: View {
             }
         }
         // Смена темы пересоздаёт вкладки, чтобы все экраны перекрасились
-        .id("\(themeID)-\(themeRevision)")
+        .id(themeID)
         .tint(AppTheme.current.accent)
         .environment(\.showAppSettings, { showSettings = true })
         .environment(\.addNew, { addNew(in: tab) })
@@ -108,14 +107,15 @@ struct RootView: View {
         }
         .sheet(isPresented: $showSettings, onDismiss: {
             AppIconManager.paused = false
-            AppIconManager.apply(.current)
+            AppIconManager.apply()
         }) {
             SettingsView()
         }
         .task {
             PaymentActions.migrateIfNeeded(ctx)
-            // Значки прошлых версий удалены: после обновления ставим значок темы
-            AppIconManager.apply(.current)
+            // Темы и значки прошлых версий удалены: приводим к нынешним
+            AppTheme.migrate()
+            AppIconManager.apply()
             SymbolWarmup.run()
             Ledger.migrateBalanceSnapshots(ctx)
             WidgetSync.applyPending(ctx)
@@ -133,8 +133,8 @@ struct RootView: View {
                 AutoBackup.run(ctx)
             }
         }
-        .onChange(of: "\(themeID)-\(themeRevision)") { _, _ in
-            AppIconManager.apply(.current)
+        .onChange(of: themeID) { _, _ in
+            AppIconManager.apply()
             WidgetSync.update(ctx)
         }
         .onOpenURL { handleLink($0) }

@@ -166,11 +166,13 @@ struct WLook: Codable, Hashable {
     var glow: UInt32
     var glow2: UInt32
     var accent: UInt32
+    /// Текст на кнопке цвета темы белый; nil — снимок прошлой версии
+    var lightText: Bool?
 }
 
 struct WidgetSnapshot: Codable {
     var updated: Date = .now
-    var theme: String = "scrooge"
+    var theme: String = "black"
     /// Цвета темы; nil — снимок прошлой версии
     var look: WLook?
     /// Месяц yyyymm, к которому относятся суммы
@@ -196,12 +198,14 @@ struct WTheme {
     let bg: UInt32
     let glows: [(UInt32, Double)]
     let accent: UInt32
+    var lightText = false
 
     static func of(_ snap: WidgetSnapshot?) -> WTheme {
         guard let l = snap?.look else {
-            return WTheme(bg: 0x0E0904, glows: [(0x5A3A0C, 0.7), (0xB8791A, 0.7)], accent: 0xFFC94D)
+            return WTheme(bg: 0x1C1C1E, glows: [], accent: 0x0A84FF, lightText: true)
         }
-        return WTheme(bg: l.bg, glows: [(l.glow, 0.75), (l.glow2, 0.75)], accent: l.accent)
+        return WTheme(bg: l.bg, glows: l.glow == l.bg ? [] : [(l.glow, 0.75), (l.glow2, 0.75)], accent: l.accent,
+                      lightText: l.lightText ?? false)
     }
 }
 

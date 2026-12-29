@@ -129,7 +129,7 @@ private struct IncomeDayTile: View {
                     .font(.system(size: 16, weight: .bold))
                 Text(caption(date))
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(tookColor)
+                    .opacity(0.85)
             } else {
                 Text("\(income.day)")
                     .font(.system(size: 18, weight: .bold))
@@ -139,8 +139,7 @@ private struct IncomeDayTile: View {
         .foregroundStyle(.white)
         .frame(width: size, height: size)
         .background {
-            GlassTileBackground(shape: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous),
-                                color: Tint.green, size: size)
+            RoundedRectangle(cornerRadius: size * 0.27, style: .continuous).fill(TileFill.gradient(Tint.green))
         }
     }
 }

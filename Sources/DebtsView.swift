@@ -4,8 +4,10 @@ import PhotosUI
 import QuickLook
 import UniformTypeIdentifiers
 
-/// Единый цвет денег, которые уходят: к оплате, долг, расход, переплата
-let moneyOut = Color(hex: 0xFFC266)
+/// Деньги, которые уходят: обычный белый, чтобы суммы не спорили с цветом темы
+let moneyOut = Color.white
+/// На что обратить внимание: близкий срок, не хватает, не указано
+let attention = Color(hex: 0xFFB340)
 let gaveColor = moneyOut               // дал — деньги ушли
 let tookColor = Color(hex: 0x7EE2A0)   // взял — деньги пришли
 
@@ -203,16 +205,16 @@ struct DebtAvatar: View {
     var body: some View {
         let color = Self.color(name: name, index: colorIndex)
         ZStack {
-            GlassTileBackground(shape: Circle(), color: color, size: size)
+            Circle().fill(TileFill.gradient(color))
             if let symbol = DebtIcon.symbol(for: icon) {
-                GlowGlyph(symbol: symbol, color: color, size: size * 0.95)
+                Image(systemName: symbol)
+                    .font(.system(size: size * 0.42, weight: .semibold))
             } else {
                 Text(String(name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
                     .font(.system(size: size * 0.4, weight: .bold))
-                    .foregroundStyle(color)
-                    .shadow(color: color.opacity(0.6), radius: size * 0.11)
             }
         }
+        .foregroundStyle(.white)
         .frame(width: size, height: size)
     }
 }
@@ -233,7 +235,7 @@ struct DebtPersonRow: View {
                     Text(details)
                         .font(.footnote)
                         .fontWeight(soon ? .semibold : .regular)
-                        .foregroundStyle(soon ? moneyOut : Color.secondary)
+                        .foregroundStyle(soon ? attention : Color.secondary)
                         .lineLimit(1)
                 }
             }
@@ -374,7 +376,7 @@ struct DebtPersonView: View {
                     if let due {
                         Text((balance > 0 ? "вернуть до " : "отдать до ") + due.dayMonth)
                             .font(.subheadline)
-                            .foregroundStyle(due.daysFromToday <= 3 ? moneyOut : Color.secondary)
+                            .foregroundStyle(due.daysFromToday <= 3 ? attention : Color.secondary)
                     }
                 }
                 Spacer(minLength: 0)
@@ -632,7 +634,7 @@ struct DebtEntryEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button { save() } label: { Image(systemName: "checkmark") }
                         .buttonStyle(.glassProminent)
-                        .tint(color)
+                        .tint(accentBlue)
                         .disabled(!canSave)
                         .accessibilityLabel("Сохранить")
                 }

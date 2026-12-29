@@ -312,7 +312,7 @@ struct LinkRow: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .multilineTextAlignment(.trailing)
-                .foregroundStyle(broken && !focused ? moneyOut : .white)
+                .foregroundStyle(broken && !focused ? attention : .white)
                 .focused($focused)
                 .opacity(host == nil ? 1 : 0)
                 .overlay(alignment: .trailing) {

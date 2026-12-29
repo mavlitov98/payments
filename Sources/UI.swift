@@ -8,7 +8,7 @@ extension EnvironmentValues {
 }
 
 /// Мелкий текст прямо на фоне темы: обычный серый на цветном фоне теряется
-let onBackground = Color.white.opacity(0.92)
+let onBackground = Color.white.opacity(0.78)
 
 /// Шапка экрана: подзаголовок (для месяца — меню выбора) над большим заголовком,
 /// справа — стрелки месяца (если есть) и шестерёнка настроек
@@ -126,7 +126,7 @@ struct MonthSwitcher: View {
     }
 }
 
-/// Карточка со строками. Заголовок внутри: на картинке или узоре фона мелкий текст не читается
+/// Карточка со строками. Заголовок внутри, вместе со своей суммой
 struct GlassSection<Content: View>: View {
     let title: String
     var trailing: String = ""
@@ -198,7 +198,7 @@ struct EmptyScreen: View {
     var action: () -> Void = {}
 
     var body: some View {
-        // На картинке фона текст без карточки не читается
+        // Текст на карточке, как и всё остальное
         let block = content
             .padding(.horizontal, 20)
             .padding(.vertical, 32)
@@ -273,7 +273,7 @@ struct SelectableTile<Tile: View>: View {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 17))
                             .symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, accentBlue)
+                            .foregroundStyle(AppTheme.current.onAccent, accentBlue)
                             .background(Circle().fill(AppTheme.current.background).padding(1))
                             .offset(x: 6, y: -6)
                             .transition(.scale.combined(with: .opacity))
@@ -313,41 +313,21 @@ struct PickerGrid<Item: Identifiable, Tile: View>: View {
 }
 
 extension View {
-    /// Карточка контента в стиле темы: плотная, стеклянная или с контуром цвета кнопок.
+    /// Карточка контента: заливка темы и тонкий блик по верхнему краю.
     /// Liquid Glass оставляем только для кнопок и панелей — стекло на стекле даёт артефакты.
-    /// `radius` задан для обычных углов темы и меняется вместе с ними.
-    func card(_ radius: CGFloat, theme: AppTheme = .current) -> some View {
-        modifier(ThemeCard(theme: theme, radius: radius * theme.corner / 24))
+    func card(_ radius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background(shape.fill(AppTheme.current.card))
+            .overlay {
+                shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.05)],
+                                                  startPoint: .top, endPoint: .bottom), lineWidth: 0.6)
+            }
+            .clipShape(shape)
     }
 
     /// Фон строк Form, такой же, как у карточек
     func glassRows() -> some View {
         listRowBackground(AppTheme.current.card)
-    }
-}
-
-private struct ThemeCard: ViewModifier {
-    let theme: AppTheme
-    let radius: CGFloat
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        content
-            .background {
-                if theme.cards == .glass { shape.fill(.ultraThinMaterial) }
-                shape.fill(theme.card)
-            }
-            .overlay {
-                if theme.cards == .line {
-                    shape.strokeBorder(theme.accent, lineWidth: 1.2)
-                } else {
-                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.06)],
-                                                      startPoint: .top, endPoint: .bottom),
-                                       lineWidth: 0.8)
-                }
-            }
-            .clipShape(shape)
-            .shadow(color: .black.opacity(0.18), radius: 14, y: 8)
     }
 }
 
@@ -550,7 +530,7 @@ struct ThemeSegmented<Value: Hashable>: View {
                 } label: {
                     Text(option.title)
                         .font(.subheadline.weight(on ? .semibold : .medium))
-                        .foregroundStyle(on ? Color(hex: 0x0C0D10) : .white.opacity(0.75))
+                        .foregroundStyle(on ? AppTheme.current.onAccent : .white.opacity(0.75))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .frame(maxWidth: .infinity)

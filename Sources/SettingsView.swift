@@ -38,7 +38,6 @@ struct SettingsView: View {
     @AppStorage(Reminders.hourKey) private var hour = 10
     @AppStorage(Reminders.defaultRemindKey) private var defaultRemind = 1
     @AppStorage(AppTheme.storageKey) private var themeID = ""
-    @AppStorage(AppTheme.revisionKey) private var themeRevision = 0
     @AppStorage(Backup.lastBackupKey) private var lastBackup: Double = 0
 
     @AppStorage(AutoBackup.folderKey) private var autoFolder: Data?
@@ -57,8 +56,8 @@ struct SettingsView: View {
     @State private var message: String?
 
     private var theme: AppTheme {
-        // Читаем оба ключа, чтобы экран перекрасился и после правки своей темы
-        _ = (themeID, themeRevision)
+        // Читаем ключ, чтобы экран перекрасился вместе с темой
+        _ = themeID
         return .current
     }
 
