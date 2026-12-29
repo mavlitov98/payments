@@ -9,6 +9,9 @@ struct ExpensesView: View {
     @Binding var month: Date
     @State private var editing: Expense?
     @State private var editingVisit: ServiceVisit?
+    /// Что выбрано на графике и в фильтрах; nil — всё
+    @State private var pickedDay: Int?
+    @State private var pickedCategory: ExpenseCategory?
 
     /// Трата за обслуживание машины открывается вместе с работами и пробегом
     private func edit(_ e: Expense) {
@@ -18,23 +21,26 @@ struct ExpensesView: View {
     private var items: [Expense] {
         all.filter { Calendar.current.isDate($0.date, equalTo: month, toGranularity: .month) }
     }
-    private var total: Double { items.reduce(0) { $0 + $1.amount } }
-    private struct Part: Identifiable {
-        let category: ExpenseCategory
-        let sum: Double
-        var id: String { category.rawValue }
-    }
     private struct Day: Identifiable {
         let day: Date
         let list: [Expense]
         var id: Date { day }
+        var sum: Double { list.reduce(0) { $0 + $1.amount } }
     }
-    private var parts: [Part] {
-        Dictionary(grouping: items, by: { $0.category })
-            .map { Part(category: $0.key, sum: $0.value.reduce(0) { $0 + $1.amount }) }
-            .sorted { $0.sum > $1.sum }
+    /// Категории месяца, от самой крупной
+    private func categories(_ items: [Expense]) -> [ExpenseCategory] {
+        Dictionary(grouping: items, by: \.category)
+            .mapValues { $0.reduce(0) { $0 + $1.amount } }
+            .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.rawValue < $1.key.rawValue }
+            .map(\.key)
     }
-    private var days: [Day] {
+    private func dayNumber(_ e: Expense) -> Int { Calendar.current.component(.day, from: e.date) }
+    private func daySums(_ items: [Expense]) -> [Double] {
+        var sums = Array(repeating: 0.0, count: Calendar.current.range(of: .day, in: .month, for: month)?.count ?? 31)
+        for e in items where sums.indices.contains(dayNumber(e) - 1) { sums[dayNumber(e) - 1] += e.amount }
+        return sums
+    }
+    private func days(_ items: [Expense]) -> [Day] {
         Dictionary(grouping: items, by: { Calendar.current.startOfDay(for: $0.date) })
             .sorted { $0.key > $1.key }
             .map { Day(day: $0.key, list: $0.value) }
@@ -55,20 +61,39 @@ struct ExpensesView: View {
             .background(AppBackground())
             .toolbar(.hidden, for: .navigationBar)
         }
+        .onChange(of: month) {
+            pickedDay = nil
+            pickedCategory = nil
+        }
         .sheet(item: $editing) { ExpenseEditor(expense: $0) }
         .sheet(item: $editingVisit) { VisitEditor(visit: $0) }
     }
 
     private var expenses: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        let items = self.items
+        let categories = self.categories(items)
+        let options: [(value: ExpenseCategory?, title: String)] =
+            [(value: nil, title: "Все")] + categories.map { (value: Optional($0), title: $0.title) }
+        // Последнюю трату категории или дня могли удалить: тогда показываем всё
+        let category = pickedCategory.flatMap { categories.contains($0) ? $0 : nil }
+        let ofCategory = items.filter { category == nil || $0.category == category }
+        let sums = daySums(ofCategory)
+        let day = pickedDay.flatMap { sums.indices.contains($0 - 1) && sums[$0 - 1] > 0 ? $0 : nil }
+        return VStack(alignment: .leading, spacing: 22) {
             if items.isEmpty {
                 empty
             } else {
-                summary
+                ExpenseSummary(month: month, category: category?.title ?? "", sums: sums,
+                               day: Binding { day } set: { pickedDay = $0 })
+                ScrollingChips(selection: Binding { category } set: {
+                    pickedCategory = $0
+                    pickedDay = nil
+                }, options: options, tab: .expenses)
             }
 
-            ForEach(days) { group in
-                GlassSection(title: group.day.dayHeader) {
+            ForEach(days(ofCategory.filter { day == nil || dayNumber($0) == day })) { group in
+                GlassSection(title: group.day.dayHeader, trailing: group.sum.rub,
+                             trailingFont: .body.weight(.semibold)) {
                     ForEach(Array(group.list.enumerated()), id: \.element.id) { index, e in
                         if index > 0 { RowDivider() }
                         ExpenseRow(expense: e)
@@ -108,54 +133,6 @@ struct ExpensesView: View {
             }
         }
     }
-
-    private var summary: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Потрачено за месяц")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Text(total.rub)
-                    .foregroundStyle(total > 0 ? moneyOut : Color.primary)
-                    .font(.system(size: 38, weight: .bold))
-                    .monospacedDigit()
-            }
-            if total > 0 {
-                GeometryReader { geo in
-                    let gaps = CGFloat(max(parts.count - 1, 0)) * 2
-                    HStack(spacing: 2) {
-                        ForEach(parts) { part in
-                            Rectangle()
-                                .fill(part.category.color)
-                                .frame(width: max(2, (geo.size.width - gaps) * part.sum / total))
-                        }
-                    }
-                }
-                .frame(height: 10)
-                .clipShape(Capsule())
-
-                LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading),
-                                    GridItem(.flexible(), alignment: .leading)], spacing: 8) {
-                    ForEach(parts) { part in
-                        HStack(spacing: 6) {
-                            Circle().fill(part.category.color).frame(width: 8, height: 8)
-                            Text(part.category.title)
-                                .foregroundStyle(.secondary)
-                            Text(part.sum.rub)
-                                .fontWeight(.semibold)
-                                .monospacedDigit()
-                        }
-                        .font(.footnote)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    }
-                }
-            }
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(28)
-    }
 }
 
 struct ExpenseRow: View {
@@ -178,7 +155,7 @@ struct ExpenseRow: View {
                 }
             }
             Spacer(minLength: 8)
-            Text("−" + expense.amount.rub)
+            Text(expense.amount.rub)
                 .foregroundStyle(moneyOut)
                 .font(.body.weight(.semibold))
                 .monospacedDigit()

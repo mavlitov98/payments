@@ -120,6 +120,34 @@ struct NestedPageKey: PreferenceKey {
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
+/// Места, где движение вбок принадлежит самому элементу: ряд фильтров, график
+@MainActor
+enum SideSwipeZones {
+    static var rects: [AppTab: [UUID: CGRect]] = [:]
+
+    static func contains(_ point: CGPoint, in tab: AppTab) -> Bool {
+        rects[tab]?.values.contains { $0.contains(point) } ?? false
+    }
+}
+
+private struct SideSwipeZone: ViewModifier {
+    let tab: AppTab
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                SideSwipeZones.rects[tab, default: [:]][id] = $0
+            }
+            .onDisappear { SideSwipeZones.rects[tab]?[id] = nil }
+    }
+}
+
+extension View {
+    /// Движение вбок по этому элементу не переключает разделы
+    func ownsSideSwipe(in tab: AppTab) -> some View { modifier(SideSwipeZone(tab: tab)) }
+}
+
 /// Горизонтальное движение пальца. Прокрутка вниз и вверх остаётся у самих экранов:
 /// она ждёт, пока станет ясно, что палец пошёл не вбок
 struct SectionPan: UIGestureRecognizerRepresentable {
@@ -159,6 +187,9 @@ struct SectionPan: UIGestureRecognizerRepresentable {
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard let pan = recognizer as? UIPanGestureRecognizer,
                   !sections.nested.contains(sections.tab) else { return false }
+            let now = pan.location(in: nil), moved = pan.translation(in: nil)
+            let start = CGPoint(x: now.x - moved.x, y: now.y - moved.y)
+            guard !SideSwipeZones.contains(start, in: sections.tab) else { return false }
             let v = pan.velocity(in: pan.view)
             return abs(v.x) > abs(v.y) * 1.3
         }

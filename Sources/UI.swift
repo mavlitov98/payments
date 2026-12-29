@@ -615,6 +615,30 @@ struct FilterChips<Value: Hashable>: View {
     }
 }
 
+/// Те же фильтры, когда их много: ряд листается, выбранный всегда виден целиком
+struct ScrollingChips<Value: Hashable>: View {
+    @Binding var selection: Value
+    let options: [(value: Value, title: String)]
+    let tab: AppTab
+
+    var body: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal) {
+                FilterChips(selection: $selection, options: options)
+                    .padding(.horizontal, 20)
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            .ownsSideSwipe(in: tab)
+            .onChange(of: selection) { _, new in
+                guard let i = options.firstIndex(where: { $0.value == new }) else { return }
+                withAnimation(.snappy) { reader.scrollTo(i, anchor: .center) }
+            }
+        }
+        .padding(.horizontal, -20)
+    }
+}
+
 /// Небольшое поле числа в стиле AmountField: подпись сверху, число крупно, анимация цифр
 struct SmallAmountField: View {
     let title: String
