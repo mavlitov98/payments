@@ -120,7 +120,7 @@ struct ServiceBookPDF {
                 var y = i == 0 ? header() : margin
                 y = tableHead(y)
                 for row in sheet { y = draw(row, at: y) }
-                if i == sheets.count - 1 { total(y) }
+                if i == sheets.count - 1, withSums { total(y) }
                 text("\(i + 1) из \(sheets.count)", x: margin, y: page.height - 40, width: right - margin,
                      font: .systemFont(ofSize: 9), color: gray, align: .center)
             }
@@ -146,7 +146,7 @@ struct ServiceBookPDF {
     }
 
     private func height(_ row: CarBook.Row) -> CGFloat {
-        let box = (row.works as NSString).boundingRect(
+        let box = (row.work as NSString).boundingRect(
             with: CGSize(width: worksWidth, height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: cellFont], context: nil)
         return ceil(max(box.height, 14)) + 18
@@ -174,7 +174,7 @@ struct ServiceBookPDF {
         let font = UIFont.systemFont(ofSize: 9, weight: .semibold)
         text("Дата", x: margin, y: y, width: 74, font: font, color: gray)
         text("Пробег", x: kmX, y: y, width: 68, font: font, color: gray)
-        text("Работы", x: worksX, y: y, width: worksWidth, font: font, color: gray)
+        text("Работа", x: worksX, y: y, width: worksWidth, font: font, color: gray)
         if withSums { text("Сумма, ₽", x: right - 80, y: y, width: 80, font: font, color: gray, align: .right) }
         return y + 24
     }
@@ -184,7 +184,7 @@ struct ServiceBookPDF {
         let top = y + 9
         text(Self.day.string(from: row.date), x: margin, y: top, width: 74, font: cellFont, color: gray)
         text(row.km?.rubWholeNumber ?? "—", x: kmX, y: top, width: 68, font: .systemFont(ofSize: 11, weight: .semibold), color: ink)
-        text(row.works, x: worksX, y: top, width: worksWidth, font: cellFont, color: ink)
+        text(row.work, x: worksX, y: top, width: worksWidth, font: cellFont, color: ink)
         if withSums {
             text(row.amount > 0 ? row.amount.rubWholeNumber : "—", x: right - 80, y: top, width: 80,
                  font: cellFont, color: ink, align: .right)
@@ -195,11 +195,9 @@ struct ServiceBookPDF {
     private func total(_ y: CGFloat) {
         rule(y)
         let font = UIFont.systemFont(ofSize: 12, weight: .bold)
-        text("Записей: \(rows.count)", x: margin, y: y + 11, width: 200, font: font, color: ink)
-        if withSums {
-            text(rows.reduce(0) { $0 + $1.amount }.rubWhole, x: right - 160, y: y + 11, width: 160,
-                 font: font, color: ink, align: .right)
-        }
+        text("Итого", x: margin, y: y + 11, width: 200, font: font, color: ink)
+        text(rows.reduce(0) { $0 + $1.amount }.rubWhole, x: right - 160, y: y + 11, width: 160,
+             font: font, color: ink, align: .right)
     }
 
     private func rule(_ y: CGFloat) {

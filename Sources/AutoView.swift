@@ -1,39 +1,35 @@
 import SwiftUI
 import SwiftData
 
-/// Раздел «Авто»: пробег, что пора менять, сервисная книжка и траты на машину за месяц
+/// Раздел «Авто»: пробег, сколько осталось до замен и сервисная книжка
 struct AutoView: View {
-    @Environment(\.modelContext) private var ctx
     @Environment(\.addNew) private var addNew
     @Query private var cars: [Car]
     @Query private var items: [ServiceItem]
     @Query private var visits: [ServiceVisit]
     @Query private var expenses: [Expense]
-    @Binding var month: Date
 
     @State private var editCar = false
+    @State private var editMileage = false
     @State private var showBook = false
-    @State private var editingItem: ServiceItem?
-    @State private var editingVisit: ServiceVisit?
-    @State private var editingExpense: Expense?
+    @State private var openItem: ServiceItem?
 
     var body: some View {
         let book = CarBook(car: cars.first, items: items, visits: visits, expenses: expenses)
 
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                if cars.isEmpty {
+                if let car = cars.first {
+                    ScreenHeader(subtitle: car.name, title: "Авто", onSubtitle: { editCar = true })
+                    mileage(book)
+                    service(book)
+                    if !visits.isEmpty { bookRow(book) }
+                } else {
                     ScreenHeader(subtitle: "Пока без машины", title: "Авто")
                     EmptyScreen(icon: Image("EmptyAuto"),
                                 title: "Машины нет",
                                 text: "Добавь её, чтобы следить за пробегом и вовремя менять расходники",
                                 button: "Добавить машину") { addNew() }
-                } else {
-                    ScreenHeader(subtitle: month.monthTitle, title: "Авто", month: $month)
-                    summary(book)
-                    service(book)
-                    bookRow
-                    history
                 }
             }
             .padding(.horizontal, 20)
@@ -44,56 +40,39 @@ struct AutoView: View {
         .rootScroll()
         .scrollIndicators(.hidden)
         .background(AppBackground())
-        .sheet(isPresented: $editCar) { CarEditor(car: cars.first, odometer: book.odometer.current) }
+        .sheet(isPresented: $editCar) { CarEditor(car: cars.first) }
+        .sheet(isPresented: $editMileage) { MileageEditor(last: book.odometer.readings.last) }
         .sheet(isPresented: $showBook) { ServiceBookView() }
-        .sheet(item: $editingItem) { ServiceItemEditor(item: $0) }
-        .sheet(item: $editingVisit) { VisitEditor(visit: $0) }
-        .sheet(item: $editingExpense) { ExpenseEditor(expense: $0) }
+        .sheet(item: $openItem) { ServiceItemView(item: $0) }
     }
 
-    // MARK: Пробег
-
-    private func summary(_ book: CarBook) -> some View {
-        let driven = book.odometer.driven(from: month, to: month.addingMonths(1))
-        let spent = monthExpenses.reduce(0) { $0 + $1.amount }
-        return Button { editCar = true } label: {
-            VStack(alignment: .leading, spacing: 14) {
+    private func mileage(_ book: CarBook) -> some View {
+        Button { editMileage = true } label: {
+            HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Пробег").font(.subheadline).foregroundStyle(.secondary)
                     Text(book.odometer.current?.km ?? "не указан")
-                        .font(.system(size: 38, weight: .bold))
+                        .font(.system(size: 34, weight: .bold))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
-                HStack(alignment: .top, spacing: 12) {
-                    StatCell(label: "За месяц", value: drivenText(driven))
-                    StatCell(label: "Потрачено", value: spent > 0 ? spent.rubWhole : "—")
-                    StatCell(label: "Километр", value: perKm(spent, driven?.km))
-                }
+                Spacer(minLength: 0)
+                Image(systemName: "pencil")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(.white.opacity(0.09)))
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .card(28)
+            .padding(.leading, 20)
+            .padding(.trailing, 14)
+            .padding(.vertical, 16)
+            .card(26)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Открыть данные машины")
+        .accessibilityHint("Обновить пробег")
     }
-
-    private func drivenText(_ driven: (km: Double, approx: Bool)?) -> String {
-        guard let driven else { return "—" }
-        return driven.approx ? "≈ " + max((driven.km / 10).rounded() * 10, 10).km : driven.km.km
-    }
-
-    /// Без заправок цена километра ничего не значит
-    private func perKm(_ spent: Double, _ driven: Double?) -> String {
-        guard let driven, driven > 0, monthExpenses.contains(where: { $0.category == .fuel }) else { return "—" }
-        return ((spent / driven * 10).rounded() / 10).rub
-    }
-
-    // MARK: Обслуживание
 
     @ViewBuilder
     private func service(_ book: CarBook) -> some View {
@@ -104,22 +83,33 @@ struct AutoView: View {
                         button: "Записать обслуживание",
                         fills: false) { addNew() }
         } else {
-            GlassSection(title: "Обслуживание") {
+            GlassSection(title: "Осталось") {
                 ForEach(Array(book.sorted.enumerated()), id: \.element.item.id) { index, row in
                     if index > 0 { RowDivider() }
-                    Button { editingItem = row.item } label: { ServiceRow(item: row.item, due: row.due) }
+                    Button { openItem = row.item } label: { ServiceRow(item: row.item, due: row.due) }
                         .buttonStyle(.plain)
                 }
+                CapsuleButton(title: "Записать обслуживание", prominent: true) { addNew() }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 6)
+                    .padding(.bottom, 10)
             }
         }
     }
 
-    private var bookRow: some View {
+    private func bookRow(_ book: CarBook) -> some View {
         Button { showBook = true } label: {
             HStack(spacing: 12) {
-                SymbolTile(symbol: "book.closed.fill", color: Tint.steel, size: 40)
-                Text("Сервисная книжка").font(.body.weight(.medium))
-                Spacer()
+                SymbolTile(symbol: "book.closed", color: Tint.steel, size: 40)
+                Text("Сервисная книжка").font(.body.weight(.medium)).lineLimit(1)
+                Spacer(minLength: 8)
+                if book.total > 0 {
+                    Text(book.total.rubWhole)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .fixedSize()
+                }
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
@@ -130,97 +120,6 @@ struct AutoView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-
-    // MARK: История месяца
-
-    private var monthExpenses: [Expense] {
-        expenses.filter {
-            CarBook.categories.contains($0.category)
-                && Calendar.current.isDate($0.date, equalTo: month, toGranularity: .month)
-        }
-    }
-
-    private struct Entry: Identifiable {
-        let id: UUID
-        let date: Date
-        let title: String
-        let km: Double?
-        let amount: Double
-        let symbol: String
-        let color: Color
-        var visit: ServiceVisit?
-        var expense: Expense?
-
-        var subtitle: String {
-            [date.dayNear, km?.km].compactMap { $0 }.joined(separator: ", ")
-        }
-    }
-
-    /// Обслуживание и его трата — одна строка
-    private var entries: [Entry] {
-        let linked = Set(visits.compactMap(\.expenseID))
-        let mine = visits
-            .filter { Calendar.current.isDate($0.date, equalTo: month, toGranularity: .month) }
-            .map { v in
-                Entry(id: v.id, date: v.date, title: v.title, km: v.odometer, amount: v.amount,
-                      symbol: ExpenseCategory.carService.symbol, color: ExpenseCategory.carService.color, visit: v)
-            }
-        let other = monthExpenses.filter { !linked.contains($0.id) }.map { e in
-            Entry(id: e.id, date: e.date, title: e.note.isEmpty || e.category == .fuel ? e.category.title : e.note,
-                  km: e.odometer, amount: e.amount, symbol: e.category.symbol, color: e.category.color, expense: e)
-        }
-        return (mine + other).sorted { $0.date > $1.date }
-    }
-
-    @ViewBuilder
-    private var history: some View {
-        let list = entries
-        if !list.isEmpty {
-            GlassSection(title: month.monthName) {
-                ForEach(Array(list.enumerated()), id: \.element.id) { index, e in
-                    if index > 0 { RowDivider() }
-                    Button {
-                        editingVisit = e.visit
-                        editingExpense = e.expense
-                    } label: { entryRow(e) }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        Button(role: .destructive) {
-                            withAnimation {
-                                if let v = e.visit { CarActions.delete(v, in: ctx) }
-                                if let x = e.expense {
-                                    ctx.delete(x)
-                                    try? ctx.save()
-                                    Reminders.refresh(ctx)
-                                }
-                            }
-                        } label: { Label("Удалить", systemImage: "trash") }
-                    }
-                }
-            }
-        }
-    }
-
-    private func entryRow(_ e: Entry) -> some View {
-        HStack(spacing: 12) {
-            SymbolTile(symbol: e.symbol, color: e.color, size: 40)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(e.title).font(.body.weight(.medium)).lineLimit(1)
-                Text(e.subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            if e.amount > 0 {
-                Text(e.amount.rub)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(moneyOut)
-                    .monospacedDigit()
-                    .fixedSize()
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .contentShape(Rectangle())
     }
 }
 
@@ -235,31 +134,31 @@ struct ServiceTile: View {
     }
 }
 
-/// Строка обслуживания: сколько осталось. Нажатие открывает расходник
+/// Строка расходника: название и сколько осталось. Дата и прошлые замены внутри
 private struct ServiceRow: View {
     let item: ServiceItem
     let due: ServiceDue
 
+    private var color: Color {
+        if due.isOverdue { return attention }
+        return due.progress == nil ? .secondary : .white
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             ServiceTile(symbol: item.symbol, colorIndex: item.colorIndex)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.name).font(.body.weight(.medium)).lineLimit(1)
-                Text(due.text)
-                    .font(.footnote)
-                    .foregroundStyle(due.isOverdue ? attention : .secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                if let progress = due.progress {
-                    ServiceProgress(value: progress, overdue: due.isOverdue).padding(.top, 3)
-                }
-            }
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
+            Text(item.name).font(.body.weight(.medium)).lineLimit(1)
+            Spacer(minLength: 8)
+            Text(due.short)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(color)
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .fixedSize()
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 }
@@ -276,7 +175,7 @@ struct ServiceProgress: View {
                     .frame(width: geo.size.width * value)
             }
         }
-        .frame(height: 4)
+        .frame(height: 6)
         .animation(.snappy, value: value)
     }
 }

@@ -23,7 +23,7 @@ final class Car {
 final class ServiceItem {
     var id: UUID = UUID()
     var name: String = ""
-    var symbol: String = "wrench.fill"
+    var symbol: String = "wrench.and.screwdriver"
     /// Цвет из общей палитры (DebtAvatar.palette)
     var colorIndex: Int = 0
     /// Готовый расходник, из которого создан; пусто — свой
@@ -55,7 +55,8 @@ final class ServiceVisit {
     var note: String = ""
     /// Трата в «Расходах», созданная вместе с записью
     var expenseID: UUID?
-    /// Строки «id|название»: название остаётся в книжке, даже если расходник удалили
+    /// Строки «id:сумма|название»: название остаётся в книжке, даже если расходник удалили.
+    /// До 2.1.6 сумма была одна на всю запись, и строки выглядят как «id|название»
     var worksRaw: String = ""
 
     init(date: Date, works: [Work]) {
@@ -66,21 +67,35 @@ final class ServiceVisit {
     struct Work: Hashable {
         var id: UUID
         var name: String
+        /// nil — запись старая, сумма известна только целиком
+        var amount: Double?
     }
 
     var works: [Work] {
         get {
             worksRaw.split(separator: "\n").compactMap { line in
                 let parts = line.split(separator: "|", maxSplits: 1)
-                guard parts.count == 2, let id = UUID(uuidString: String(parts[0])) else { return nil }
-                return Work(id: id, name: String(parts[1]))
+                guard parts.count == 2 else { return nil }
+                let head = parts[0].split(separator: ":", maxSplits: 1)
+                guard let first = head.first, let id = UUID(uuidString: String(first)) else { return nil }
+                return Work(id: id, name: String(parts[1]), amount: head.count > 1 ? Double(head[1]) : nil)
             }
         }
         set {
             worksRaw = newValue
-                .map { "\($0.id.uuidString)|\($0.name.replacingOccurrences(of: "\n", with: " "))" }
+                .map { w in
+                    let sum = w.amount.map { ":\($0)" } ?? ""
+                    return w.id.uuidString + sum + "|" + w.name.replacingOccurrences(of: "\n", with: " ")
+                }
                 .joined(separator: "\n")
         }
+    }
+
+    /// Работы с суммами. В старой записи сумма одна на все работы: она стоит у первой
+    var priced: [(work: Work, amount: Double)] {
+        let list = works
+        let known = list.contains { $0.amount != nil }
+        return list.enumerated().map { i, w in (w, w.amount ?? (!known && i == 0 ? amount : 0)) }
     }
 
     /// «Масло в двигателе, масляный фильтр»
@@ -105,32 +120,73 @@ struct ServicePreset: Identifiable {
     let months: Int
 
     static let all: [ServicePreset] = [
-        .init(id: "engineOil", name: "Масло в двигателе", symbol: "oilcan.fill", colorIndex: 3, km: 10_000, months: 12),
-        .init(id: "gearOil", name: "Масло в АКПП", symbol: "transmission", colorIndex: 3, km: 60_000, months: 48),
-        .init(id: "oilFilter", name: "Масляный фильтр", symbol: "cylinder.split.1x2.fill", colorIndex: 3, km: 10_000, months: 12),
-        .init(id: "airFilter", name: "Воздушный фильтр", symbol: "air.purifier.fill", colorIndex: 0, km: 30_000, months: 24),
-        .init(id: "cabinFilter", name: "Салонный фильтр", symbol: "wind", colorIndex: 0, km: 15_000, months: 12),
-        .init(id: "sparkPlugs", name: "Свечи зажигания", symbol: "bolt.fill", colorIndex: 2, km: 60_000, months: 48),
-        .init(id: "coolant", name: "Антифриз", symbol: "snowflake", colorIndex: 5, km: 90_000, months: 60),
-        .init(id: "steeringFluid", name: "Жидкость ГУР", symbol: "steeringwheel", colorIndex: 5, km: 60_000, months: 36),
-        .init(id: "brakeFluid", name: "Тормозная жидкость", symbol: "drop.fill", colorIndex: 4, km: 0, months: 24),
-        .init(id: "brakePads", name: "Тормозные колодки", symbol: "pedal.brake.fill", colorIndex: 4, km: 40_000, months: 0),
-        .init(id: "brakeDiscs", name: "Тормозные диски", symbol: "circle.circle.fill", colorIndex: 4, km: 80_000, months: 0),
-        .init(id: "brakeDrums", name: "Тормозные барабаны", symbol: "record.circle.fill", colorIndex: 4, km: 100_000, months: 0),
-        .init(id: "shocks", name: "Амортизаторы", symbol: "suspension.shock", colorIndex: 7, km: 80_000, months: 0)
+        .init(id: "engineOil", name: "Масло в двигателе", symbol: "CarOil", colorIndex: 3, km: 10_000, months: 12),
+        .init(id: "gearOil", name: "Масло в АКПП", symbol: "CarGearbox", colorIndex: 3, km: 60_000, months: 48),
+        .init(id: "oilFilter", name: "Масляный фильтр", symbol: "CarOilFilter", colorIndex: 3, km: 10_000, months: 12),
+        .init(id: "airFilter", name: "Воздушный фильтр", symbol: "CarAirFilter", colorIndex: 0, km: 30_000, months: 24),
+        .init(id: "cabinFilter", name: "Салонный фильтр", symbol: "CarCabinFilter", colorIndex: 0, km: 15_000, months: 12),
+        .init(id: "sparkPlugs", name: "Свечи зажигания", symbol: "CarSparkPlug", colorIndex: 2, km: 60_000, months: 48),
+        .init(id: "coolant", name: "Антифриз", symbol: "CarCoolant", colorIndex: 5, km: 90_000, months: 60),
+        .init(id: "steeringFluid", name: "Жидкость ГУР", symbol: "CarSteering", colorIndex: 5, km: 60_000, months: 36),
+        .init(id: "brakeFluid", name: "Тормозная жидкость", symbol: "CarBrakeFluid", colorIndex: 4, km: 0, months: 24),
+        .init(id: "brakePads", name: "Тормозные колодки", symbol: "CarBrakePads", colorIndex: 4, km: 40_000, months: 0),
+        .init(id: "brakeDiscs", name: "Тормозные диски", symbol: "CarBrakeDisc", colorIndex: 4, km: 80_000, months: 0),
+        .init(id: "brakeDrums", name: "Тормозные барабаны", symbol: "CarBrakeDrum", colorIndex: 4, km: 100_000, months: 0),
+        .init(id: "shocks", name: "Амортизаторы", symbol: "CarShock", colorIndex: 7, km: 80_000, months: 0)
     ]
 
     /// Значки для своего расходника
     static let icons: [DebtIcon] = [
-        ("wrench.fill", "Ремонт"), ("oilcan.fill", "Масло"), ("drop.fill", "Жидкость"),
-        ("windshield.front.and.wiper", "Дворники"), ("minus.plus.batteryblock.fill", "Аккумулятор"),
-        ("tirepressure", "Шины"), ("suspension.shock", "Подвеска"), ("pedal.brake.fill", "Тормоза"),
-        ("headlight.low.beam.fill", "Фары"), ("engine.combustion.fill", "Двигатель"),
-        ("gearshape.2.fill", "Ремень"), ("transmission", "Коробка"), ("wind", "Воздух"),
-        ("fan.fill", "Кондиционер"), ("snowflake", "Холод"), ("bolt.fill", "Электрика"),
-        ("carseat.left.fill", "Салон"), ("sparkles", "Мойка"), ("shield.fill", "Страховка"),
-        ("doc.text.fill", "Документы")
+        ("CarBelt", "Ремень"), ("CarAlternator", "Генератор"), ("CarBattery", "Аккумулятор"),
+        ("CarTire", "Шины"), ("CarWiper", "Дворники"),
+        ("CarLight", "Фары"), ("CarEngine", "Двигатель"), ("CarExhaust", "Выхлоп"),
+        ("CarClutch", "Сцепление"), ("CarStarter", "Стартер"),
+        ("CarSuspension", "Подвеска"), ("CarSeat", "Салон"), ("CarOil", "Масло"),
+        ("CarGearbox", "Коробка"), ("CarOilFilter", "Фильтр"),
+        ("CarAirFilter", "Воздушный фильтр"), ("CarCabinFilter", "Кондиционер"), ("CarSparkPlug", "Свечи"),
+        ("CarCoolant", "Радиатор"), ("CarSteering", "Руль"),
+        ("CarBrakeFluid", "Тормоза"), ("CarBrakePads", "Колодки"), ("CarBrakeDisc", "Диски"),
+        ("CarBrakeDrum", "Барабаны"), ("CarShock", "Амортизаторы"),
+        ("wrench.and.screwdriver", "Ремонт"), ("sparkles", "Мойка"), ("shield", "Страховка"),
+        ("doc.text", "Документы"), ("key", "Ключи")
     ].map { DebtIcon(id: $0.0, symbol: $0.0, name: $0.1) }
+
+    /// Значок по названию своего расходника. Порядок важен: «ремень генератора» — это ремень
+    static func guess(_ name: String) -> String? {
+        let n = name.lowercased()
+        let keys: [(String, String)] = [
+            ("ремен", "CarBelt"), ("ремн", "CarBelt"), ("грм", "CarBelt"), ("ролик", "CarBelt"),
+            ("генератор", "CarAlternator"), ("аккум", "CarBattery"), ("акб", "CarBattery"),
+            ("шин", "CarTire"), ("колес", "CarTire"), ("колёс", "CarTire"), ("резин", "CarTire"),
+            ("дворник", "CarWiper"), ("стекл", "CarWiper"), ("щетк", "CarWiper"), ("щётк", "CarWiper"),
+            ("фар", "CarLight"), ("ламп", "CarLight"), ("сцеплен", "CarClutch"), ("стартер", "CarStarter"),
+            ("глуш", "CarExhaust"), ("выхлоп", "CarExhaust"), ("катализ", "CarExhaust"),
+            ("свеч", "CarSparkPlug"), ("катуш", "CarSparkPlug"), ("салон", "CarCabinFilter"),
+            ("кондиц", "CarCabinFilter"), ("возд", "CarAirFilter"), ("фильтр", "CarOilFilter"),
+            ("акпп", "CarGearbox"), ("мкпп", "CarGearbox"), ("короб", "CarGearbox"), ("вариат", "CarGearbox"),
+            ("редуктор", "CarGearbox"), ("масл", "CarOil"), ("антифриз", "CarCoolant"), ("радиат", "CarCoolant"),
+            ("помп", "CarCoolant"), ("термостат", "CarCoolant"), ("гур", "CarSteering"), ("рул", "CarSteering"),
+            ("колодк", "CarBrakePads"), ("барабан", "CarBrakeDrum"), ("диск", "CarBrakeDisc"),
+            ("тормоз", "CarBrakeFluid"), ("амортиз", "CarShock"), ("стойк", "CarShock"), ("пружин", "CarShock"),
+            ("подвес", "CarSuspension"), ("рычаг", "CarSuspension"), ("сайлент", "CarSuspension"),
+            ("шаров", "CarSuspension"), ("ступи", "CarSuspension"), ("двигат", "CarEngine"), ("мотор", "CarEngine"),
+            ("мойк", "sparkles"), ("осаго", "shield"), ("каско", "shield"), ("страхов", "shield"), ("техосмотр", "doc.text")
+        ]
+        // Только с начала слова: «шин» не должно находиться в «машине»
+        let words = n.split { !$0.isLetter }
+        return keys.first { key in words.contains { $0.hasPrefix(key.0) } }?.1
+    }
+
+    /// Значки версий до 2.1.6 и чем они стали
+    static let oldIcons: [String: String] = [
+        "oilcan.fill": "CarOil", "drop.fill": "CarBrakeFluid", "windshield.front.and.wiper": "CarWiper",
+        "minus.plus.batteryblock.fill": "CarBattery", "tirepressure": "CarTire", "suspension.shock": "CarShock",
+        "pedal.brake.fill": "CarBrakePads", "headlight.low.beam.fill": "CarLight",
+        "engine.combustion.fill": "CarEngine", "gearshape.2.fill": "CarBelt", "transmission": "CarGearbox",
+        "wind": "CarAirFilter", "fan.fill": "CarCabinFilter", "snowflake": "CarCoolant", "bolt.fill": "CarBattery",
+        "carseat.left.fill": "CarSeat", "wrench.fill": "wrench.and.screwdriver", "shield.fill": "shield",
+        "doc.text.fill": "doc.text"
+    ]
 }
 
 /// Сводит машину, заправки и обслуживание
@@ -139,8 +195,6 @@ struct CarBook {
     let visits: [ServiceVisit]
     let odometer: Odometer
     private let last: [UUID: ServiceVisit]
-
-    static let categories: Set<ExpenseCategory> = [.fuel, .carService, .parking, .fines]
 
     init(car: Car?, items: [ServiceItem], visits: [ServiceVisit], expenses: [Expense]) {
         self.items = items
@@ -162,7 +216,8 @@ struct CarBook {
                        expenses: all(Expense.self))
     }
 
-    func lastVisit(_ item: ServiceItem) -> ServiceVisit? { last[item.id] }
+    /// Сколько потрачено на обслуживание за всё время
+    var total: Double { visits.reduce(0) { $0 + $1.amount } }
 
     func due(_ item: ServiceItem) -> ServiceDue {
         let visit = last[item.id]
@@ -174,50 +229,63 @@ struct CarBook {
                                perDay: odometer.perDay)
     }
 
-    /// Сначала то, что подойдёт раньше
+    /// Сначала просроченное, потом то, что подойдёт раньше. Пробег без скорости езды в дни не перевести:
+    /// такие расходники идут первыми, по остатку
     var sorted: [(item: ServiceItem, due: ServiceDue)] {
-        items.map { ($0, due($0)) }.sorted { a, b in
-            if a.1.isOverdue != b.1.isOverdue { return a.1.isOverdue }
-            let x = a.1.date ?? .distantFuture, y = b.1.date ?? .distantFuture
-            return x == y ? (a.1.progress ?? 0) > (b.1.progress ?? 0) : x < y
+        func key(_ d: ServiceDue) -> (Int, Date, Double) {
+            let date = d.leftKm != nil ? d.mileageDate ?? .distantPast : d.calendarDate ?? .distantFuture
+            return (d.isOverdue ? 0 : 1, date, d.leftKm ?? .infinity)
         }
+        return items.map { ($0, due($0)) }.sorted { key($0.1) < key($1.1) }
     }
 
-    /// Строка сервисной книжки
+    /// Строка сервисной книжки: одна работа
     struct Row: Identifiable {
-        let id: UUID
+        let id: String
         let date: Date
         let km: Double?
-        let works: String
+        let work: String
         let amount: Double
     }
 
     var history: [Row] {
-        visits.map { Row(id: $0.id, date: $0.date, km: $0.odometer, works: $0.title, amount: $0.amount) }
+        visits.flatMap { v in
+            v.priced.map { p in
+                Row(id: "\(v.id)\(p.work.id)", date: v.date, km: v.odometer, work: p.work.name, amount: p.amount)
+            }
+        }
     }
 }
 
 extension ServiceDue {
-    /// "через 1 203 км или 30 января", "через 2 680 км, около 12 марта", "до 14 мая", "пора, 320 км назад"
-    var text: String {
-        if isOverdue {
-            if let leftKm, leftKm <= 0 { return leftKm > -1 ? "пора менять" : "пора, \((-leftKm).km) назад" }
-            return "пора с \(calendarDate?.dayMonthSmart ?? "сегодняшнего дня")"
-        }
-        guard let leftKm else {
-            guard let calendarDate else { return "без срока" }
-            return (Self.isFar(calendarDate) ? "" : "до ") + Self.day(calendarDate)
-        }
-        let km = "через \(max(leftKm, 1).km)"
-        if let calendarDate { return "\(km) или \(Self.day(calendarDate))" }
-        return mileageDate.map { "\(km), около \($0.dayMonthSmart)" } ?? km
+    /// Коротко для списка: "1 202 км", "14 мес.", "пора"
+    var short: String {
+        if isOverdue { return "пора" }
+        if let leftKm { return max(leftKm, 1).km }
+        guard let calendarDate else { return "без срока" }
+        let days = calendarDate.daysFromToday
+        if days <= 0 { return "сегодня" }
+        return days < 60 ? "\(days) \(ruDays(days))" : "\(Int((Double(days) / 30.44).rounded())) мес."
     }
 
-    private static func isFar(_ d: Date) -> Bool { d.daysFromToday > 330 }
+    /// Для экрана расходника: подпись, крупное значение и второй срок под полосой
+    var detail: (label: String, value: String, note: String) {
+        if isOverdue {
+            if let leftKm, leftKm <= 0 { return ("Пробег вышел", leftKm > -1 ? "Пора менять" : "\((-leftKm).km) назад", "") }
+            return ("Срок вышел", calendarDate?.dayMonthSmart ?? "Пора менять", leftKm.map { "по пробегу ещё \($0.km)" } ?? "")
+        }
+        if leftKm != nil {
+            if let calendarDate { return ("Осталось", short, "или до \(Self.until(calendarDate))") }
+            return ("Осталось", short, mileageDate.map { "примерно до \(Self.until($0))" } ?? "")
+        }
+        guard let calendarDate else { return ("Срок", "Не задан", "") }
+        return ("Осталось", short, "до \(Self.until(calendarDate))")
+    }
 
-    /// Ближайший год понятен без цифр, дальше точный день не важен: "в марте 2028"
-    private static func day(_ d: Date) -> String {
-        isFar(d) ? "в \(d.monthPrepositional) \(Calendar.current.component(.year, from: d))" : d.dayMonth
+    /// Ближайший год понятен без цифр, дальше точный день не важен: "марта 2028"
+    private static func until(_ d: Date) -> String {
+        guard d.daysFromToday > 330 else { return d.dayMonth }
+        return "\(d.dayMonth.drop { !$0.isLetter }) \(Calendar.current.component(.year, from: d))"
     }
 }
 
@@ -227,6 +295,19 @@ extension Double {
 }
 
 enum CarActions {
+    /// Значки прежних версий меняем на рисунки деталей. Уже новые не трогаем, поэтому повторять можно
+    static func migrateIcons(_ ctx: ModelContext) {
+        let items = (try? ctx.fetch(FetchDescriptor<ServiceItem>())) ?? []
+        for i in items {
+            if let preset = ServicePreset.all.first(where: { $0.id == i.preset }) {
+                if i.symbol != preset.symbol { i.symbol = preset.symbol }
+            } else if let new = ServicePreset.oldIcons[i.symbol] {
+                i.symbol = ServicePreset.guess(i.name) ?? new
+            }
+        }
+        if ctx.hasChanges { try? ctx.save() }
+    }
+
     /// В 2.0 последнюю замену вводили в каждом расходнике отдельно. Собираем их в записи обслуживания:
     /// одинаковые дата и пробег — один визит
     static func migrateStarts(_ ctx: ModelContext) {

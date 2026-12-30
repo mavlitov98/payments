@@ -280,6 +280,7 @@ enum Backup {
         }
         try ctx.save()
         CarActions.migrateStarts(ctx)
+        CarActions.migrateIcons(ctx)
         // В старых копиях подписки отмечены только значком
         Payment.markSubscriptions(ctx, byTitle: false)
 

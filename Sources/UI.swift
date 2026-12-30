@@ -36,12 +36,25 @@ struct ScreenHeader: View {
     let subtitle: String
     let title: String
     var month: Binding<Date>? = nil
+    /// Нажатие на подзаголовок
+    var onSubtitle: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 if let month {
                     MonthMenu(month: month)
+                } else if let onSubtitle {
+                    Button(action: onSubtitle) {
+                        HStack(spacing: 4) {
+                            Text(subtitle).lineLimit(1)
+                            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(onBackground)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 } else {
                     Text(subtitle)
                         .font(.subheadline.weight(.medium))
@@ -511,8 +524,11 @@ struct AmountField: View {
     var title: String = "Сумма"
     @Binding var text: String
     var color: Color = .white
+    var unit: String = "₽"
     /// Сразу открыть клавиатуру, если сумма ещё не введена
     var autofocus = false
+    /// Открыть клавиатуру, даже если число уже есть
+    var always = false
     @FocusState private var focused: Bool
     @State private var didAutofocus = false
 
@@ -545,7 +561,7 @@ struct AmountField: View {
                             .padding(.trailing, -60)
                             .accessibilityLabel(title)
                     }
-                Text("₽")
+                Text(unit)
                     .font(.system(size: 26, weight: .semibold))
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
@@ -561,7 +577,7 @@ struct AmountField: View {
         .animation(.snappy(duration: 0.2), value: focused)
         .onAppear { text = groupedAmount(text) }
         .task {
-            guard autofocus, !didAutofocus, text.isEmpty else { return }
+            guard autofocus, !didAutofocus, always || text.isEmpty else { return }
             didAutofocus = true
             // Поле внутри Form принимает фокус только после того, как окно начало открываться
             try? await Task.sleep(for: .milliseconds(100))

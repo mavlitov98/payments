@@ -1051,7 +1051,7 @@ struct PersonLookPicker: View {
                                 Text(String((trimmed.isEmpty ? "А" : trimmed).prefix(1)).uppercased())
                                     .font(.system(size: 18, weight: .bold))
                             } else {
-                                Image(systemName: item.symbol).font(.system(size: 18, weight: .semibold))
+                                SymbolGlyph(symbol: item.symbol, size: 39)
                             }
                         }
                         .foregroundStyle(on ? color : Color.white.opacity(0.8))

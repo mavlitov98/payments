@@ -41,17 +41,6 @@ struct Odometer {
         guard days >= 7, km > 0 else { return nil }
         return km / days
     }
-
-    /// Проехали за промежуток. Если на его границе пробег не записывали, километры между
-    /// соседними записями делим по дням: `approx` — число примерное
-    func driven(from start: Date, to end: Date) -> (km: Double, approx: Bool)? {
-        guard let last = readings.last, last.date > start,
-              let first = readings.first, first.date < end else { return nil }
-        let a = max(start, first.date), b = min(end, last.date)
-        guard let from = km(at: a), let to = km(at: b), to > from else { return nil }
-        func far(_ d: Date) -> Bool { !readings.contains { abs($0.date.timeIntervalSince(d)) < 3 * 86400 } }
-        return (to - from, far(a) || far(b))
-    }
 }
 
 /// Когда пора менять расходник

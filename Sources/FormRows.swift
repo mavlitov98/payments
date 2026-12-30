@@ -238,9 +238,8 @@ struct NumberRow: View {
                 .monospacedDigit()
                 .focused($focused)
                 .accessibilityLabel(title)
-            Text(unit)
-                .foregroundStyle(.secondary)
-                .opacity(text.isEmpty ? 0 : 1)
+            // Без числа единицы нет вовсе: невидимая, она сдвигала бы подсказку от края
+            if !text.isEmpty { Text(unit).foregroundStyle(.secondary) }
         }
         .frame(minHeight: 32)
         .contentShape(Rectangle())

@@ -279,11 +279,28 @@ struct SymbolTile: View {
         RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
             .fill(TileFill.gradient(color))
             .overlay {
-                Image(systemName: symbol)
-                    .font(.system(size: size * 0.46, weight: .semibold))
-                    .foregroundStyle(.white)
+                SymbolGlyph(symbol: symbol, size: size).foregroundStyle(.white)
             }
             .frame(width: size, height: size)
+    }
+}
+
+/// Рисунок на плитке: системный символ или деталь машины из ассетов (их имена с заглавной буквы)
+struct SymbolGlyph: View {
+    let symbol: String
+    /// Размер плитки
+    let size: CGFloat
+
+    var body: some View {
+        if symbol.first?.isUppercase == true {
+            Image(symbol)
+                .resizable()
+                .scaledToFit()
+                .frame(width: size * 0.7, height: size * 0.7)
+        } else {
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.46, weight: .semibold))
+        }
     }
 }
 
