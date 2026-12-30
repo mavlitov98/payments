@@ -155,6 +155,12 @@ struct SectionShare: Identifiable {
     var part: Double = 0
     let color: Color
     var valueColor: Color = .primary
+    /// «+» перед числом
+    var plus = false
+    /// Кусочек стоит в конце полосы, а не вслед за остальными
+    var atEnd = false
+    /// Что открыть нажатием: одно — сразу, несколько — списком
+    var actions: [(title: String, run: () -> Void)] = []
     var id: String { label }
 }
 
@@ -163,9 +169,6 @@ struct GlassSection<Content: View>: View {
     var trailing: String = ""
     var trailingColor: Color = .secondary
     var trailingFont: Font = .footnote.weight(.semibold)
-    /// Заполненность (0…1) — тонкая полоса под заголовком; nil — без полосы
-    var progress: Double? = nil
-    var progressColor: Color = accentBlue
     /// Мелкая строка под заголовком
     var note: String = ""
     var noteColor: Color = .secondary
@@ -203,19 +206,7 @@ struct GlassSection<Content: View>: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 15)
-            .padding(.bottom, progress != nil || !shares.isEmpty ? 10 : note.isEmpty ? 11 : 4)
-            if let progress {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.12))
-                        Capsule().fill(progressColor)
-                            .frame(width: geo.size.width * min(max(progress, 0), 1))
-                    }
-                }
-                .frame(height: 4)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 13)
-            }
+            .padding(.bottom, !shares.isEmpty ? 10 : note.isEmpty ? 11 : 4)
             if !shares.isEmpty { sharesBlock }
             if !note.isEmpty {
                 Text(note)
@@ -237,36 +228,61 @@ struct GlassSection<Content: View>: View {
             GeometryReader { geo in
                 HStack(spacing: 0) {
                     // Главное число первое, а полоса начинается с уже сделанного
-                    ForEach(Array(shares.reversed())) { s in
-                        Rectangle().fill(s.color).frame(width: geo.size.width * min(max(s.part, 0), 1))
-                    }
+                    ForEach(shares.filter { !$0.atEnd }.reversed()) { barPart($0, geo.size.width) }
+                    Spacer(minLength: 0)
+                    ForEach(shares.filter(\.atEnd)) { barPart($0, geo.size.width) }
                 }
                 .frame(width: geo.size.width, alignment: .leading)
                 .background(.white.opacity(0.12))
                 .clipShape(Capsule())
             }
             .frame(height: 4)
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .top, spacing: 6) {
                 ForEach(shares) { s in
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 5) {
-                            Circle().fill(s.color).frame(width: 7, height: 7)
-                            Text(s.label).font(.footnote).foregroundStyle(.secondary)
-                        }
-                        Text(s.value.rubWhole)
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(s.valueColor)
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
+                    if s.actions.count > 1 {
+                        Menu {
+                            ForEach(s.actions.indices, id: \.self) { i in
+                                Button(s.actions[i].title, action: s.actions[i].run)
+                            }
+                        } label: { shareCell(s) }
+                        .buttonStyle(.plain)
+                    } else if let only = s.actions.first {
+                        Button(action: only.run) { shareCell(s) }
+                            .buttonStyle(.plain)
+                            .accessibilityHint(only.title)
+                    } else {
+                        shareCell(s)
                     }
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
                 }
             }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 12)
+    }
+
+    /// Маленькая доля остаётся заметной
+    private func barPart(_ s: SectionShare, _ width: CGFloat) -> some View {
+        Rectangle().fill(s.color)
+            .frame(width: s.part > 0 ? max(width * CGFloat(min(s.part, 1)), 5) : 0)
+    }
+
+    private func shareCell(_ s: SectionShare) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Circle().fill(s.color).frame(width: 6, height: 6)
+                Text(s.label).font(.caption).foregroundStyle(.secondary)
+            }
+            Text((s.plus ? "+" : "") + s.value.rubWhole)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(s.valueColor)
+                .monospacedDigit()
+                .contentTransition(.numericText())
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 

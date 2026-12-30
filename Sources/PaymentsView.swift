@@ -26,10 +26,8 @@ struct PaymentsView: View {
     @State private var path = NavigationPath()
     @State private var editing: Payment?
     @State private var showIncomes = false
-    /// Раскрытые блоки «Наперёд за …» и «За …» (id группы); по умолчанию все свёрнуты
+    /// Раскрытые блоки «Наперёд за …» (id группы); по умолчанию все свёрнуты
     @State private var openAhead: Set<String> = []
-    /// Группы, где раскрыты разовые доходы
-    @State private var openExtras: Set<String> = []
     @State private var editingIncome: Income?
 
     var body: some View {
@@ -95,8 +93,7 @@ struct PaymentsView: View {
                             text: "Добавь аренду или подписку, и я напомню вовремя",
                             button: "Добавить платёж", reserved: 216) { addNew() }
             } else {
-                SummaryCard(left: total - paidSum, paid: paidSum, total: total,
-                            overdueCount: upcoming.filter { $0.date.daysFromToday < 0 }.count)
+                SummaryCard(left: total - paidSum, total: total)
                 if incomes.regular.isEmpty {
                     IncomePromptCard { showIncomes = true }
                 }
@@ -110,27 +107,29 @@ struct PaymentsView: View {
                     GlassSection(title: "Оплачено") { rows(paid, alloc) }
                 }
             } else {
-                if !overdue.isEmpty {
+                // Просроченный платёж из дохода, который есть ниже, стоит в его блоке: дважды не показываем
+                let shown = Set(groups.flatMap(\.items).map(\.id))
+                let late = overdue.filter { !shown.contains($0.id) }
+                if !late.isEmpty {
                     GlassSection(title: "Просрочено",
-                                 trailing: overdue.reduce(0) { $0 + $1.amount }.rubWhole,
+                                 trailing: late.reduce(0) { $0 + $1.amount }.rubWhole,
                                  trailingColor: .primary, trailingFont: .title3.weight(.semibold),
-                                 note: "оплатить сейчас", noteColor: overdueRed) { rows(overdue, alloc) }
+                                 note: "оплатить сейчас", noteColor: overdueRed) { rows(late, alloc) }
                 }
                 ForEach(groups) { g in
                     GlassSection(title: g.title, note: g.slot == nil ? "нет дохода до срока" : "",
-                                 shares: g.shares, done: g.done) {
-                        if let slot = g.slot, !slot.extras.isEmpty {
-                            extrasBlock(g.id, slot.extras)
-                            if !g.items.isEmpty { RowDivider() }
-                        }
-                        rows(g.items, alloc)
+                                 shares: g.shares(extraActions(g)), done: g.done) {
+                        rows(g.items, alloc, month: period)
                         if !g.ahead.isEmpty {
-                            if !g.items.isEmpty || g.slot?.extras.isEmpty == false { RowDivider() }
-                            otherMonthBlock("Наперёд за", g.ahead, key: g.id)
+                            if !g.items.isEmpty { RowDivider() }
+                            aheadBlock(g.ahead, key: g.id)
                         }
-                        if !g.behind.isEmpty {
-                            if !g.items.isEmpty || !g.ahead.isEmpty || g.slot?.extras.isEmpty == false { RowDivider() }
-                            otherMonthBlock("За", g.behind, key: g.id + "-behind")
+                        if g.items.isEmpty && g.ahead.isEmpty {
+                            Text("платежей нет")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                                .padding(.horizontal, 16)
                         }
                     }
                 }
@@ -138,79 +137,18 @@ struct PaymentsView: View {
         }
     }
 
-    /// Разовые доходы группы: один — строкой, несколько — свёрнуты в одну строку
+    /// Разовые доходы группы: нажал — правишь, а если их нет, открываются все доходы
+    private func extraActions(_ g: IncomeGroup) -> [(title: String, run: () -> Void)] {
+        let extras = g.slot?.extras ?? []
+        if extras.isEmpty { return [("Добавить доход", { showIncomes = true })] }
+        return extras.map { income in
+            ("\(income.name), \((income.onceDate ?? .now).dayMonth): \(income.amount.rubWhole)", { editingIncome = income })
+        }
+    }
+
+    /// Платежи следующего месяца из этого же дохода, свёрнуты в одну строку
     @ViewBuilder
-    private func extrasBlock(_ id: String, _ extras: [Income]) -> some View {
-        if extras.count == 1, let one = extras.first {
-            Button { editingIncome = one } label: { extraRow(one, arrow: false) }
-                .buttonStyle(.plain)
-        } else {
-            let open = openExtras.contains(id)
-            let sum = extras.reduce(0) { $0 + $1.amount }
-            Button {
-                withAnimation(.snappy) {
-                    if open { openExtras.remove(id) } else { openExtras.insert(id) }
-                }
-            } label: {
-                extraLine("\(extras.count) разовых", Self.span(extras), sum) {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(open ? 180 : 0))
-                        .frame(width: 20)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(open ? "Свернуть" : "Показать доходы")
-            if open {
-                ForEach(extras) { income in
-                    RowDivider()
-                    Button { editingIncome = income } label: { extraRow(income, arrow: true) }
-                        .buttonStyle(.plain)
-                }
-            }
-        }
-    }
-
-    private func extraRow(_ income: Income, arrow: Bool) -> some View {
-        extraLine(income.name, (income.onceDate ?? .now).dayMonth, income.amount) {
-            // Суммы стоят ровно под общей, у которой справа стрелка
-            if arrow { Color.clear.frame(width: 20, height: 1) }
-        }
-    }
-
-    private func extraLine<Tail: View>(_ title: String, _ dates: String, _ sum: Double,
-                                       @ViewBuilder tail: () -> Tail) -> some View {
-        HStack(spacing: 6) {
-            Text(title).lineLimit(1)
-            Text(dates).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
-            Spacer(minLength: 8)
-            Text("+\(sum.rubWhole)")
-                .fontWeight(.semibold)
-                .monospacedDigit()
-                .foregroundStyle(tookColor)
-                .fixedSize()
-            tail()
-        }
-        .font(.subheadline)
-        .padding(.horizontal, 16)
-        .frame(minHeight: 48)
-        .contentShape(Rectangle())
-    }
-
-    /// «15–17 января», «28 января – 3 февраля»
-    private static func span(_ extras: [Income]) -> String {
-        let dates = extras.compactMap(\.onceDate)
-        guard let a = dates.min(), let b = dates.max() else { return "" }
-        let cal = Calendar.current
-        if cal.isDate(a, inSameDayAs: b) { return a.dayMonth }
-        return Period.of(a) == Period.of(b) ? "\(cal.component(.day, from: a))–\(b.dayMonth)"
-            : "\(a.dayMonth) – \(b.dayMonth)"
-    }
-
-    /// Платежи соседнего месяца из этого же дохода, свёрнуты в одну строку
-    @ViewBuilder
-    private func otherMonthBlock(_ prefix: String, _ items: [Occurrence], key: String) -> some View {
+    private func aheadBlock(_ items: [Occurrence], key: String) -> some View {
         let open = openAhead.contains(key)
         let sum = items.reduce(0) { $0 + $1.amount }
         let left = items.filter { !$0.isPaid }
@@ -232,7 +170,7 @@ struct PaymentsView: View {
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(accentBlue.opacity(0.2)))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("\(prefix) \(monthNominative)").font(.body.weight(.semibold))
+                    Text("Наперёд за \(monthNominative)").font(.body.weight(.semibold))
                     Text(left.isEmpty ? (items.count == 1 ? "оплачен" : "все оплачены")
                          : "\(items.count) \(ruPayments(items.count)) \(dates)")
                         .font(.footnote)
@@ -257,7 +195,7 @@ struct PaymentsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(prefix) \(monthNominative), \(sum.rubWhole)")
+        .accessibilityLabel("Наперёд за \(monthNominative), \(sum.rubWhole)")
         .accessibilityHint(open ? "Свернуть" : "Показать платежи")
         if open {
             VStack(spacing: 0) {
@@ -269,15 +207,17 @@ struct PaymentsView: View {
     }
 
     @ViewBuilder
-    private func rows(_ items: [Occurrence], _ alloc: Allocation) -> some View {
-        rows(items, alloc: alloc)
+    private func rows(_ items: [Occurrence], _ alloc: Allocation, month: Int? = nil) -> some View {
+        rows(items, alloc: alloc, month: month)
     }
 
     @ViewBuilder
-    private func rows(_ items: [Occurrence], alloc: Allocation?) -> some View {
+    private func rows(_ items: [Occurrence], alloc: Allocation?, month: Int? = nil) -> some View {
         ForEach(Array(items.enumerated()), id: \.element.id) { index, o in
             if index > 0 { RowDivider() }
-            PaymentRow(occurrence: o, early: alloc?.isEarly(o) ?? false) {
+            PaymentRow(occurrence: o, early: alloc?.isEarly(o) ?? false,
+                       month: month == nil || month == o.period ? ""
+                           : Period.monthStart(o.period).monthName.lowercased()) {
                 withAnimation(.snappy) { PaymentActions.togglePaid(o, in: ctx) }
             }
             .contentShape(Rectangle())
@@ -300,51 +240,38 @@ struct PaymentsView: View {
     }
 }
 
+/// Весь месяц одной строкой: подробности — в блоках ниже
 struct SummaryCard: View {
     let left: Double
-    let paid: Double
     let total: Double
-    let overdueCount: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Осталось оплатить")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Text(left.rub)
+        VStack(spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("Осталось оплатить").font(.subheadline).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Text(left.rubWhole)
+                    .font(.title3.weight(.bold))
                     .foregroundStyle(left > 0 ? moneyOut : Color.primary)
-                    .font(.system(size: 38, weight: .bold))
-                    .monospacedDigit()
                     .contentTransition(.numericText())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                Text("из \(total.rubWhole)").font(.footnote).foregroundStyle(.secondary)
             }
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.14))
-                    Capsule()
-                        .fill(accentBlue)
-                        .frame(width: total > 0 ? geo.size.width * paid / total : 0)
+                    Capsule().fill(.white.opacity(0.12))
+                    Capsule().fill(accentBlue)
+                        .frame(width: total > 0 ? geo.size.width * (total - left) / total : 0)
                 }
             }
-            .frame(height: 8)
-            HStack {
-                Text("Оплачено \(paid.rub)")
-                Spacer()
-                Text("из \(total.rub)")
-            }
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            if overdueCount > 0 {
-                Label("Просрочено платежей: \(overdueCount)", systemImage: "exclamationmark.circle.fill")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(overdueRed)
-            }
+            .frame(height: 4)
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(28)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .card(22)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -353,6 +280,8 @@ let overdueRed = Color(hex: 0xFF6B6B)
 struct PaymentRow: View {
     let occurrence: Occurrence
     var early: Bool = false
+    /// «декабрь» — платёж другого месяца, попавший в этот список
+    var month: String = ""
     let onToggle: () -> Void
 
     private var payment: Payment { occurrence.payment }
@@ -366,6 +295,16 @@ struct PaymentRow: View {
         if d == 1 { return ("завтра", attention, true) }
         if d <= 7 { return ("через \(d) \(ruDays(d))", d <= 3 ? attention : .secondary, d <= 3) }
         return (occurrence.date.dayMonthShort, .secondary, false)
+    }
+
+    private func badge(_ text: String) -> some View {
+        Text(text)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.white.opacity(0.85))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(.white.opacity(0.12)))
+            .fixedSize()
     }
 
     var body: some View {
@@ -398,14 +337,9 @@ struct PaymentRow: View {
                             .fixedSize()
                     }
                     if let progress = occurrence.progress {
-                        Text(progress)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.85))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(.white.opacity(0.12)))
-                            .fixedSize()
+                        badge(progress)
                     }
+                    if !month.isEmpty { badge(month) }
                 }
             }
             Spacer(minLength: 8)
@@ -451,17 +385,16 @@ struct PaymentRow: View {
 struct IncomeGroup: Identifiable {
     let id: String
     let slot: IncomeSlot?
+    /// Платежи месяца и те прошлые, на которые ушла часть этого дохода
     let items: [Occurrence]
     /// Платежи следующего месяца из этого же дохода
     var ahead: [Occurrence] = []
-    /// Платежи прошлого месяца, на которые ушла часть этого дохода
-    var behind: [Occurrence] = []
     /// Меньше нуля — не хватает в сумме или к дате одного из платежей
     var free: Double = 0
 
     var budget: Double { slot?.budget ?? 0 }
 
-    private var all: [Occurrence] { items + ahead + behind }
+    private var all: [Occurrence] { items + ahead }
     var left: Double { all.filter { !$0.isPaid }.reduce(0) { $0 + $1.amount } }
     var paid: Double { all.filter(\.isPaid).reduce(0) { $0 + $1.amount } }
     var done: Bool { !all.isEmpty && all.allSatisfy(\.isPaid) }
@@ -470,8 +403,8 @@ struct IncomeGroup: Identifiable {
         guard let slot else { return "Без источника" }
         return "\(slot.income.name) \(slot.date.dayMonth)"
     }
-    /// Осталось, оплачено, свободно. Полоса — весь доход, а если его не хватает, то все платежи
-    var shares: [SectionShare] {
+    /// Осталось, оплачено, свободно и сколько в доходе разовых денег. Полоса — весь доход, а если его не хватает, то все платежи
+    func shares(_ extraActions: [(title: String, run: () -> Void)]) -> [SectionShare] {
         let short = free < 0
         let tint = short ? overdueRed : accentBlue
         let whole = max(budget, left + paid, 1)
@@ -480,6 +413,12 @@ struct IncomeGroup: Identifiable {
         if slot != nil {
             out.append(SectionShare(label: short ? "не хватает" : "свободно", value: abs(free),
                                     color: .white.opacity(0.25), valueColor: short ? overdueRed : .primary))
+            // Разовые деньги уже входят в «свободно»; на полосе видна их непотраченная часть
+            let extra = slot?.extras.reduce(0) { $0 + $1.amount } ?? 0
+            out.append(SectionShare(label: "доп. доход", value: extra,
+                                    part: min(extra, max(0, budget - left - paid)) / whole, color: tookColor,
+                                    valueColor: extra > 0 ? tookColor : .secondary,
+                                    plus: extra > 0, atEnd: true, actions: extraActions))
         }
         return out
     }
@@ -501,13 +440,12 @@ struct IncomeGroup: Identifiable {
         }
         let keys = Set(byslot.keys).union(aheadBySlot.keys).union(withExtras).sorted()
         return keys.map { k in
-            let list = (byslot[k] ?? []).sorted { $0.date < $1.date }
+            let list = ((byslot[k] ?? []) + (k < 0 ? [] : behindBySlot[k] ?? [])).sorted { $0.date < $1.date }
             if k < 0 {
                 return IncomeGroup(id: "none", slot: nil, items: list)
             }
             return IncomeGroup(id: alloc.slots[k].id, slot: alloc.slots[k], items: list,
                                ahead: (aheadBySlot[k] ?? []).sorted { $0.date < $1.date },
-                               behind: (behindBySlot[k] ?? []).sorted { $0.date < $1.date },
                                free: alloc.free(k))
         }
     }
