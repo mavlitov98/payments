@@ -26,7 +26,7 @@ struct PaymentsView: View {
     @State private var path = NavigationPath()
     @State private var editing: Payment?
     @State private var showIncomes = false
-    /// Раскрытые блоки «Наперёд за …» (id группы); по умолчанию все свёрнуты
+    /// Раскрытые блоки «Наперёд за …» и «За …» (id группы); по умолчанию все свёрнуты
     @State private var openAhead: Set<String> = []
     /// Группы, где раскрыты разовые доходы
     @State private var openExtras: Set<String> = []
@@ -85,7 +85,8 @@ struct PaymentsView: View {
         let alloc = incomes.regular.isEmpty ? Allocation.empty
             : Allocator.compute(ledger: ledger, incomes: incomes, period: period, balance: balance)
         let nextItems = ledger.occurrences(in: Period.add(period, 1))
-        let groups = IncomeGroup.make(monthItems, ahead: nextItems, alloc, period: period)
+        let previousItems = ledger.occurrences(in: Period.add(period, -1))
+        let groups = IncomeGroup.make(monthItems, ahead: nextItems, behind: previousItems, alloc, period: period)
 
         return VStack(alignment: .leading, spacing: 22) {
             if upcoming.isEmpty && paid.isEmpty && groups.isEmpty {
@@ -116,12 +117,8 @@ struct PaymentsView: View {
                                  note: "оплатить сейчас", noteColor: overdueRed) { rows(overdue, alloc) }
                 }
                 ForEach(groups) { g in
-                    GlassSection(title: g.title, trailing: g.load.rubWhole,
-                                 trailingColor: .primary, trailingFont: .title3.weight(.semibold),
-                                 progress: g.slot == nil ? nil : g.ratio,
-                                 progressColor: g.free < 0 ? overdueRed : accentBlue,
-                                 note: g.note, noteColor: g.noteColor,
-                                 noteTrailing: g.slot == nil ? "" : "из \(g.budget.rubWhole)") {
+                    GlassSection(title: g.title, note: g.slot == nil ? "нет дохода до срока" : "",
+                                 shares: g.shares, done: g.done) {
                         if let slot = g.slot, !slot.extras.isEmpty {
                             extrasBlock(g.id, slot.extras)
                             if !g.items.isEmpty { RowDivider() }
@@ -129,7 +126,11 @@ struct PaymentsView: View {
                         rows(g.items, alloc)
                         if !g.ahead.isEmpty {
                             if !g.items.isEmpty || g.slot?.extras.isEmpty == false { RowDivider() }
-                            aheadBlock(g)
+                            otherMonthBlock("Наперёд за", g.ahead, key: g.id)
+                        }
+                        if !g.behind.isEmpty {
+                            if !g.items.isEmpty || !g.ahead.isEmpty || g.slot?.extras.isEmpty == false { RowDivider() }
+                            otherMonthBlock("За", g.behind, key: g.id + "-behind")
                         }
                     }
                 }
@@ -207,20 +208,20 @@ struct PaymentsView: View {
             : "\(a.dayMonth) – \(b.dayMonth)"
     }
 
-    /// Платежи следующего месяца, которые платятся из дохода этого месяца
+    /// Платежи соседнего месяца из этого же дохода, свёрнуты в одну строку
     @ViewBuilder
-    private func aheadBlock(_ g: IncomeGroup) -> some View {
-        let open = openAhead.contains(g.id)
-        let sum = g.ahead.reduce(0) { $0 + $1.amount }
-        let left = g.ahead.filter { !$0.isPaid }
-        let first = g.ahead.first!.date, last = g.ahead.last!.date
+    private func otherMonthBlock(_ prefix: String, _ items: [Occurrence], key: String) -> some View {
+        let open = openAhead.contains(key)
+        let sum = items.reduce(0) { $0 + $1.amount }
+        let left = items.filter { !$0.isPaid }
+        let first = items.first!.date, last = items.last!.date
         let dates = Calendar.current.isDate(first, inSameDayAs: last) ? first.dayMonth
             : "с \(Calendar.current.component(.day, from: first)) по \(last.dayMonth)"
         let monthNominative = Period.monthStart(Period.of(first)).monthTitle
             .components(separatedBy: " ").first?.lowercased() ?? ""
         Button {
             withAnimation(.snappy) {
-                if open { openAhead.remove(g.id) } else { openAhead.insert(g.id) }
+                if open { openAhead.remove(key) } else { openAhead.insert(key) }
             }
         } label: {
             HStack(spacing: 12) {
@@ -231,9 +232,9 @@ struct PaymentsView: View {
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(accentBlue.opacity(0.2)))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Наперёд за \(monthNominative)").font(.body.weight(.semibold))
-                    Text(left.isEmpty ? "все оплачены"
-                         : "\(g.ahead.count) \(ruPayments(g.ahead.count)) \(dates)")
+                    Text("\(prefix) \(monthNominative)").font(.body.weight(.semibold))
+                    Text(left.isEmpty ? (items.count == 1 ? "оплачен" : "все оплачены")
+                         : "\(items.count) \(ruPayments(items.count)) \(dates)")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -256,12 +257,12 @@ struct PaymentsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Наперёд за \(monthNominative), \(sum.rubWhole)")
+        .accessibilityLabel("\(prefix) \(monthNominative), \(sum.rubWhole)")
         .accessibilityHint(open ? "Свернуть" : "Показать платежи")
         if open {
             VStack(spacing: 0) {
                 RowDivider()
-                rows(g.ahead, alloc: nil)
+                rows(items, alloc: nil)
             }
             .background(accentBlue.opacity(0.06))
         }
@@ -453,27 +454,37 @@ struct IncomeGroup: Identifiable {
     let items: [Occurrence]
     /// Платежи следующего месяца из этого же дохода
     var ahead: [Occurrence] = []
-    /// Все платежи из этого дохода, оплаченные и нет
-    let load: Double
+    /// Платежи прошлого месяца, на которые ушла часть этого дохода
+    var behind: [Occurrence] = []
     /// Меньше нуля — не хватает в сумме или к дате одного из платежей
     var free: Double = 0
 
     var budget: Double { slot?.budget ?? 0 }
 
-    var ratio: Double { budget > 0 ? load / budget : 1 }
+    private var all: [Occurrence] { items + ahead + behind }
+    var left: Double { all.filter { !$0.isPaid }.reduce(0) { $0 + $1.amount } }
+    var paid: Double { all.filter(\.isPaid).reduce(0) { $0 + $1.amount } }
+    var done: Bool { !all.isEmpty && all.allSatisfy(\.isPaid) }
 
     var title: String {
         guard let slot else { return "Без источника" }
         return "\(slot.income.name) \(slot.date.dayMonth)"
     }
-    var note: String {
-        guard slot != nil else { return "нет дохода до срока" }
-        if free < 0 { return "не хватает \((-free).rubWhole)" }
-        return "свободно \(free.rubWhole)"
+    /// Осталось, оплачено, свободно. Полоса — весь доход, а если его не хватает, то все платежи
+    var shares: [SectionShare] {
+        let short = free < 0
+        let tint = short ? overdueRed : accentBlue
+        let whole = max(budget, left + paid, 1)
+        var out = [SectionShare(label: "осталось", value: left, part: left / whole, color: tint.opacity(0.4)),
+                   SectionShare(label: "оплачено", value: paid, part: paid / whole, color: tint)]
+        if slot != nil {
+            out.append(SectionShare(label: short ? "не хватает" : "свободно", value: abs(free),
+                                    color: .white.opacity(0.25), valueColor: short ? overdueRed : .primary))
+        }
+        return out
     }
-    var noteColor: Color { slot != nil && free < 0 ? overdueRed : .secondary }
 
-    static func make(_ items: [Occurrence], ahead next: [Occurrence], _ alloc: Allocation,
+    static func make(_ items: [Occurrence], ahead next: [Occurrence], behind previous: [Occurrence], _ alloc: Allocation,
                      period: Int) -> [IncomeGroup] {
         guard !alloc.slots.isEmpty else { return [] }
         let byslot = Dictionary(grouping: items) { alloc.slotIndex(for: $0) ?? -1 }
@@ -483,6 +494,7 @@ struct IncomeGroup: Identifiable {
             guard let k = alloc.slotIndex(for: o), Period.of(alloc.slots[k].date) == period else { continue }
             aheadBySlot[k, default: []].append(o)
         }
+        let behindBySlot = Dictionary(grouping: previous) { alloc.slotIndex(for: $0) ?? -1 }
         // Поступление с разовыми доходами видно, даже если платить из него нечего
         let withExtras = alloc.slots.indices.filter {
             !alloc.slots[$0].extras.isEmpty && Period.of(alloc.slots[$0].date) == period
@@ -491,10 +503,11 @@ struct IncomeGroup: Identifiable {
         return keys.map { k in
             let list = (byslot[k] ?? []).sorted { $0.date < $1.date }
             if k < 0 {
-                return IncomeGroup(id: "none", slot: nil, items: list, load: list.reduce(0) { $0 + $1.amount })
+                return IncomeGroup(id: "none", slot: nil, items: list)
             }
             return IncomeGroup(id: alloc.slots[k].id, slot: alloc.slots[k], items: list,
-                               ahead: (aheadBySlot[k] ?? []).sorted { $0.date < $1.date }, load: alloc.load[k],
+                               ahead: (aheadBySlot[k] ?? []).sorted { $0.date < $1.date },
+                               behind: (behindBySlot[k] ?? []).sorted { $0.date < $1.date },
                                free: alloc.free(k))
         }
     }

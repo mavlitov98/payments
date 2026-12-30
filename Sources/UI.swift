@@ -147,6 +147,17 @@ struct MonthSwitcher: View {
 }
 
 /// Карточка со строками. Заголовок внутри, вместе со своей суммой
+/// Часть суммы в шапке блока: подпись, число и доля полосы того же цвета
+struct SectionShare: Identifiable {
+    let label: String
+    let value: Double
+    /// Доля полосы (0…1); 0 — только число
+    var part: Double = 0
+    let color: Color
+    var valueColor: Color = .primary
+    var id: String { label }
+}
+
 struct GlassSection<Content: View>: View {
     let title: String
     var trailing: String = ""
@@ -155,10 +166,13 @@ struct GlassSection<Content: View>: View {
     /// Заполненность (0…1) — тонкая полоса под заголовком; nil — без полосы
     var progress: Double? = nil
     var progressColor: Color = accentBlue
-    /// Мелкая строка под полосой: слева главное, справа дополнение
+    /// Мелкая строка под заголовком
     var note: String = ""
     var noteColor: Color = .secondary
-    var noteTrailing: String = ""
+    /// Из чего сложилась сумма: полоса из частей и числа под ней
+    var shares: [SectionShare] = []
+    /// Галочка справа от заголовка: в блоке всё сделано
+    var done = false
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -176,9 +190,20 @@ struct GlassSection<Content: View>: View {
                         .fixedSize()
                 }
             }
+            .padding(.trailing, done ? 30 : 0)
+            .overlay(alignment: .trailing) {
+                // Поверх строки: появление галочки не меняет её высоту
+                if done {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(AppTheme.current.onAccent, accentBlue)
+                        .transition(.scale.combined(with: .opacity))
+                        .accessibilityLabel("Всё оплачено")
+                }
+            }
             .padding(.horizontal, 16)
             .padding(.top, 15)
-            .padding(.bottom, progress != nil ? 10 : note.isEmpty ? 11 : 4)
+            .padding(.bottom, progress != nil || !shares.isEmpty ? 10 : note.isEmpty ? 11 : 4)
             if let progress {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
@@ -189,25 +214,59 @@ struct GlassSection<Content: View>: View {
                 }
                 .frame(height: 4)
                 .padding(.horizontal, 16)
-                .padding(.bottom, note.isEmpty ? 13 : 8)
+                .padding(.bottom, 13)
             }
+            if !shares.isEmpty { sharesBlock }
             if !note.isEmpty {
-                HStack(spacing: 8) {
-                    Text(note).foregroundStyle(noteColor)
-                    Spacer(minLength: 0)
-                    Text(noteTrailing).foregroundStyle(.secondary)
-                }
-                .font(.footnote)
-                .monospacedDigit()
-                .lineLimit(1)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 12)
+                Text(note)
+                    .font(.footnote)
+                    .foregroundStyle(noteColor)
+                    .lineLimit(1)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
             }
             Rectangle().fill(.white.opacity(0.1)).frame(height: 0.5)
             VStack(spacing: 0) { content }
                 .padding(.vertical, 4)
         }
         .card(26)
+    }
+
+    private var sharesBlock: some View {
+        VStack(spacing: 9) {
+            GeometryReader { geo in
+                HStack(spacing: 0) {
+                    // Главное число первое, а полоса начинается с уже сделанного
+                    ForEach(Array(shares.reversed())) { s in
+                        Rectangle().fill(s.color).frame(width: geo.size.width * min(max(s.part, 0), 1))
+                    }
+                }
+                .frame(width: geo.size.width, alignment: .leading)
+                .background(.white.opacity(0.12))
+                .clipShape(Capsule())
+            }
+            .frame(height: 4)
+            HStack(alignment: .top, spacing: 8) {
+                ForEach(shares) { s in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 5) {
+                            Circle().fill(s.color).frame(width: 7, height: 7)
+                            Text(s.label).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Text(s.value.rubWhole)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(s.valueColor)
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                    }
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
     }
 }
 
