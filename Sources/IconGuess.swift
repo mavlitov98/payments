@@ -19,7 +19,7 @@ enum IconGuess {
         ("installment", ["рассроч", "сплит", "долями"]),
         ("taxes", ["налог", "пошлин"]),
         ("subscription", ["подпис", "яндекс", "музык", "кино", "иви", "окко", "youtube", "spotify",
-                          "netflix", "icloud", "telegram", "vpn", "chatgpt"]),
+                          "netflix", "icloud", "telegram", "vpn", "chatgpt", "claude", "boosty", "patreon"]),
         ("home", ["ипотек", "квартир", "аренд", "жиль"]),
         ("utilities", ["жкх", "жку", "коммунал", "свет", "электр", "газ", "вода", "воду", "отоплен", "капремонт"]),
         ("internet", ["интернет", "wi-fi", "wifi", "ростелеком", "дом.ру"]),
@@ -73,6 +73,13 @@ enum IconGuess {
     static func icon(for title: String) -> String? {
         if let bank = find(title, in: banks) { return "bank:" + bank }
         return find(title, in: categories).map { "cat:" + $0 }
+    }
+
+    /// «Т-Банк Pro», «Boosty», «VPN» — похоже на подписку
+    static func isSubscription(_ title: String) -> Bool {
+        if find(title, in: categories) == "subscription" { return true }
+        let words = title.lowercased().split { !$0.isLetter }.map(String.init)
+        return words.contains { ["pro", "premium", "plus", "премиум", "плюс"].contains($0) }
     }
 
     private static func find(_ title: String, in list: [(id: String, keys: [String])]) -> String? {

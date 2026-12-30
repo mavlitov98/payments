@@ -25,6 +25,9 @@ struct PaymentEditor: View {
     @State private var image: Data?
     /// Значок выбран вручную: по названию больше не подбираем
     @State private var iconByHand: Bool
+    /// Отметка «Подписка»: от неё, а не от значка зависит, попадёт ли платёж в «Подписки»
+    @State private var subscription: Bool
+    @State private var subscriptionByHand: Bool
     @State private var pickIcon = false
     @State private var confirmDelete = false
     @State private var rateText: String
@@ -57,6 +60,8 @@ struct PaymentEditor: View {
         _icon = State(initialValue: payment?.icon ?? defaultIcon)
         _iconByHand = State(initialValue: payment != nil)
         _image = State(initialValue: payment?.customImage)
+        _subscription = State(initialValue: payment?.markedSubscription ?? (kind == .subscriptions))
+        _subscriptionByHand = State(initialValue: payment != nil || kind == .subscriptions)
     }
 
     private static func yearAfter(_ d: Date) -> Date {
@@ -66,12 +71,9 @@ struct PaymentEditor: View {
     /// Платёж с датой окончания — кредит: у него есть ставка и остаток
     private var isCredit: Bool { repeats == .monthly && endDate != nil }
 
-    /// Создан или открыт как подписка: срока окончания у неё нет
-    private var marked: Bool { payment?.markedSubscription ?? (kind == .subscriptions) }
-
-    private var isSubscription: Bool {
-        repeats != .once && endDate == nil && (marked || icon == "cat:subscription")
-    }
+    /// Подпиской может быть регулярный платёж без срока окончания
+    private var canBeSubscription: Bool { repeats != .once && endDate == nil }
+    private var isSubscription: Bool { canBeSubscription && subscription }
 
     private var screenTitle: String {
         if isSubscription { return payment == nil ? "Новая подписка" : "Подписка" }
@@ -118,11 +120,17 @@ struct PaymentEditor: View {
                     DateRow(title: "Дата", date: $date)
                     MenuRow(title: "Повтор", selection: $repeats.animation(.snappy),
                             options: [(.once, "Не повторять"), (.monthly, "Каждый месяц"), (.yearly, "Каждый год")])
+                    if canBeSubscription {
+                        Toggle("Подписка", isOn: Binding { subscription } set: { on in
+                            subscriptionByHand = true
+                            withAnimation(.snappy) { subscription = on }
+                        })
+                    }
                     if isSubscription {
                         OptionalDateRow(title: "Пробный до", emptyTitle: "Нет", date: $trialEnd.animation(.snappy),
                                         from: .now, suggested: .now)
                     }
-                    if repeats == .monthly && !marked {
+                    if repeats == .monthly && !isSubscription {
                         OptionalDateRow(title: "Дата окончания", emptyTitle: "Бессрочно", date: $endDate,
                                         from: date, suggested: Self.yearAfter(date))
                     }
@@ -173,6 +181,10 @@ struct PaymentEditor: View {
                         .accessibilityLabel("Сохранить")
                 }
             }
+            .onChange(of: icon) { _, new in
+                guard !subscriptionByHand else { return }
+                withAnimation(.snappy) { subscription = new == "cat:subscription" }
+            }
             .onChange(of: title) { _, new in
                 guard !iconByHand else { return }
                 let guess = IconGuess.icon(for: new) ?? defaultIcon
@@ -212,6 +224,7 @@ struct PaymentEditor: View {
                 p.previousAmount = value > p.amount ? p.amount : nil
                 p.priceChangedAt = value > p.amount ? .now : nil
             }
+            p.markedSubscription = isSubscription
             p.trialEnd = trial
             p.interestRate = rate
             if end == nil {
@@ -241,7 +254,7 @@ struct PaymentEditor: View {
             let p = Payment(title: name, amount: value, dueDate: date, isMonthly: monthly, endDate: end,
                             remindDaysBefore: remind, icon: icon, customImage: img)
             p.isYearly = repeats == .yearly
-            p.markedSubscription = kind == .subscriptions && isSubscription
+            p.markedSubscription = isSubscription
             p.trialEnd = trial
             p.pinnedIncomeID = pinned
             p.interestRate = rate

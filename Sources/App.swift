@@ -114,6 +114,7 @@ struct RootView: View {
             Ledger.migrateBalanceSnapshots(ctx)
             WidgetSync.applyPending(ctx)
             CarActions.migrateStarts(ctx)
+            Payment.migrateSubscriptions(ctx)
             // Остальные экраны готовим заранее, чтобы первый переход был таким же плавным
             try? await Task.sleep(for: .milliseconds(200))
             ready = Set(AppTab.allCases)

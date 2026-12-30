@@ -2,9 +2,26 @@ import SwiftUI
 import SwiftData
 
 extension Payment {
-    /// Регулярный платёж без срока окончания, созданный как подписка или с её категорией
-    var isSubscription: Bool {
-        (isMonthly || isYearly) && !isCredit && (markedSubscription || icon == "cat:subscription")
+    /// Регулярный платёж без срока окончания с отметкой «Подписка». Значок ни на что не влияет
+    var isSubscription: Bool { (isMonthly || isYearly) && !isCredit && markedSubscription }
+
+    /// Раньше подписку узнавали по значку, и со сменой значка она пропадала из «Подписок».
+    /// Один раз ставим отметку: по значку, а сменившим значок — по названию
+    static func migrateSubscriptions(_ ctx: ModelContext) {
+        let key = "subscriptionsMarkedV1"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        markSubscriptions(ctx, byTitle: true)
+        UserDefaults.standard.set(true, forKey: key)
+    }
+
+    static func markSubscriptions(_ ctx: ModelContext, byTitle: Bool) {
+        let all = (try? ctx.fetch(FetchDescriptor<Payment>())) ?? []
+        for p in all where (p.isMonthly || p.isYearly) && !p.isCredit && !p.markedSubscription {
+            if p.icon == "cat:subscription" || (byTitle && IconGuess.isSubscription(p.title)) {
+                p.markedSubscription = true
+            }
+        }
+        try? ctx.save()
     }
 
     /// Сколько выходит в месяц: годовую делим на двенадцать

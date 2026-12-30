@@ -280,6 +280,8 @@ enum Backup {
         }
         try ctx.save()
         CarActions.migrateStarts(ctx)
+        // В старых копиях подписки отмечены только значком
+        Payment.markSubscriptions(ctx, byTitle: false)
 
         let d = UserDefaults.standard
         let s = f.settings
