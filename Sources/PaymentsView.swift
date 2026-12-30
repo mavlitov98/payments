@@ -110,13 +110,18 @@ struct PaymentsView: View {
                 }
             } else {
                 if !overdue.isEmpty {
-                    GlassSection(title: "Просрочено", trailing: "оплатить сейчас",
-                                 trailingColor: overdueRed) { rows(overdue, alloc) }
+                    GlassSection(title: "Просрочено",
+                                 trailing: overdue.reduce(0) { $0 + $1.amount }.rubWhole,
+                                 trailingColor: .primary, trailingFont: .title3.weight(.semibold),
+                                 note: "оплатить сейчас", noteColor: overdueRed) { rows(overdue, alloc) }
                 }
                 ForEach(groups) { g in
-                    GlassSection(title: g.title, trailing: g.trailing, trailingColor: g.trailingColor,
+                    GlassSection(title: g.title, trailing: g.load.rubWhole,
+                                 trailingColor: .primary, trailingFont: .title3.weight(.semibold),
                                  progress: g.slot == nil ? nil : g.ratio,
-                                 progressColor: g.free < 0 ? overdueRed : accentBlue) {
+                                 progressColor: g.free < 0 ? overdueRed : accentBlue,
+                                 note: g.note, noteColor: g.noteColor,
+                                 noteTrailing: g.slot == nil ? "" : "из \(g.budget.rubWhole)") {
                         if let slot = g.slot, !slot.extras.isEmpty {
                             extrasBlock(g.id, slot.extras)
                             if !g.items.isEmpty { RowDivider() }
@@ -448,13 +453,12 @@ struct IncomeGroup: Identifiable {
     let items: [Occurrence]
     /// Платежи следующего месяца из этого же дохода
     var ahead: [Occurrence] = []
+    /// Все платежи из этого дохода, оплаченные и нет
     let load: Double
     /// Меньше нуля — не хватает в сумме или к дате одного из платежей
     var free: Double = 0
 
     var budget: Double { slot?.budget ?? 0 }
-    var ownSum: Double { items.reduce(0) { $0 + $1.amount } }
-    var otherSum: Double { slot == nil ? 0 : load - ownSum }
 
     var ratio: Double { budget > 0 ? load / budget : 1 }
 
@@ -462,12 +466,12 @@ struct IncomeGroup: Identifiable {
         guard let slot else { return "Без источника" }
         return "\(slot.income.name) \(slot.date.dayMonth)"
     }
-    var trailing: String {
+    var note: String {
         guard slot != nil else { return "нет дохода до срока" }
         if free < 0 { return "не хватает \((-free).rubWhole)" }
         return "свободно \(free.rubWhole)"
     }
-    var trailingColor: Color { slot != nil && free < 0 ? overdueRed : .secondary }
+    var noteColor: Color { slot != nil && free < 0 ? overdueRed : .secondary }
 
     static func make(_ items: [Occurrence], ahead next: [Occurrence], _ alloc: Allocation,
                      period: Int) -> [IncomeGroup] {

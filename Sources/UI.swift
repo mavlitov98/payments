@@ -155,25 +155,30 @@ struct GlassSection<Content: View>: View {
     /// Заполненность (0…1) — тонкая полоса под заголовком; nil — без полосы
     var progress: Double? = nil
     var progressColor: Color = accentBlue
+    /// Мелкая строка под полосой: слева главное, справа дополнение
+    var note: String = ""
+    var noteColor: Color = .secondary
+    var noteTrailing: String = ""
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                Spacer()
+                // Размер везде один: длинное название сокращается в середине, дата в конце остаётся
+                Text(title).font(.title3.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
                 if !trailing.isEmpty {
                     Text(trailing)
                         .font(trailingFont)
                         .monospacedDigit()
                         .foregroundStyle(trailingColor)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .fixedSize()
                 }
             }
             .padding(.horizontal, 16)
             .padding(.top, 15)
-            .padding(.bottom, progress == nil ? 11 : 10)
+            .padding(.bottom, progress != nil ? 10 : note.isEmpty ? 11 : 4)
             if let progress {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
@@ -184,7 +189,19 @@ struct GlassSection<Content: View>: View {
                 }
                 .frame(height: 4)
                 .padding(.horizontal, 16)
-                .padding(.bottom, 13)
+                .padding(.bottom, note.isEmpty ? 13 : 8)
+            }
+            if !note.isEmpty {
+                HStack(spacing: 8) {
+                    Text(note).foregroundStyle(noteColor)
+                    Spacer(minLength: 0)
+                    Text(noteTrailing).foregroundStyle(.secondary)
+                }
+                .font(.footnote)
+                .monospacedDigit()
+                .lineLimit(1)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
             }
             Rectangle().fill(.white.opacity(0.1)).frame(height: 0.5)
             VStack(spacing: 0) { content }
