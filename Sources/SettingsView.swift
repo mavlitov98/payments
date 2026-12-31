@@ -182,7 +182,7 @@ struct SettingsView: View {
                 .glassRows()
 
                 Section {
-                    Text(versionText + "\nЗначки деталей: Flaticon, IconOven")
+                    Text(versionText)
                         .multilineTextAlignment(.center)
                         .font(.footnote)
                         .foregroundStyle(onBackground)
