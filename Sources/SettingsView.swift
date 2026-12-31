@@ -37,6 +37,7 @@ struct SettingsView: View {
     @AppStorage(SavingsBook.shareKey) private var savingsShare = SavingsBook.defaultShare
     @AppStorage(Reminders.hourKey) private var hour = 10
     @AppStorage(Reminders.defaultRemindKey) private var defaultRemind = 1
+    @AppStorage(Reminders.buildRemindKey) private var buildRemind = 1
     @AppStorage(AppTheme.storageKey) private var themeID = ""
     @AppStorage(Backup.lastBackupKey) private var lastBackup: Double = 0
 
@@ -103,6 +104,18 @@ struct SettingsView: View {
                         Text("За неделю").tag(7)
                     } label: {
                         SettingsLabel(title: "Новым платежам", symbol: "calendar.badge.clock", color: Tint.orange)
+                    }
+                    if let expires = SharedStore.buildExpires {
+                        Picker(selection: $buildRemind) {
+                            Text("Не напоминать").tag(-1)
+                            Text("За 1 день").tag(1)
+                            Text("За 2 дня").tag(2)
+                            Text("За 3 дня").tag(3)
+                        } label: {
+                            // Срок прошёл, а приложение открыто: подпись продлили без переустановки, новой даты мы не знаем
+                            SettingsLabel(title: "Обновить сборку", symbol: "arrow.down.app.fill", color: Tint.violet,
+                                          subtitle: expires > .now ? "до \(expires.dayMonthTime)" : nil)
+                        }
                     }
                     if notifStatus == .denied {
                         Button {
@@ -190,6 +203,7 @@ struct SettingsView: View {
             }
             .task { await refreshStatus() }
             .onChange(of: hour) { _, _ in Reminders.refresh(ctx) }
+            .onChange(of: buildRemind) { _, _ in Reminders.refresh(ctx) }
             .fileExporter(isPresented: $showExporter, document: exportDoc, contentType: .json,
                           defaultFilename: "Платежи, копия \(Date.now.formatted(.iso8601.year().month().day()))") { result in
                 if case .success = result {

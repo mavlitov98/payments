@@ -63,6 +63,7 @@ struct BackupFile: Codable {
         var balance: Bool?
         var reminderHour: Int?
         var defaultRemindDays: Int?
+        var buildRemindDays: Int?
         var savingsShare: Double?
     }
 }
@@ -141,6 +142,7 @@ enum Backup {
                            balance: d.object(forKey: "balanceLoad") as? Bool,
                            reminderHour: d.object(forKey: Reminders.hourKey) as? Int,
                            defaultRemindDays: d.object(forKey: Reminders.defaultRemindKey) as? Int,
+                           buildRemindDays: d.object(forKey: Reminders.buildRemindKey) as? Int,
                            savingsShare: d.object(forKey: SavingsBook.shareKey) as? Double)
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .iso8601
@@ -292,6 +294,7 @@ enum Backup {
         if let v = s.balance { d.set(v, forKey: "balanceLoad") }
         if let v = s.reminderHour { d.set(v, forKey: Reminders.hourKey) }
         if let v = s.defaultRemindDays { d.set(v, forKey: Reminders.defaultRemindKey) }
+        if let v = s.buildRemindDays { d.set(v, forKey: Reminders.buildRemindKey) }
         if let v = s.savingsShare { d.set(v, forKey: SavingsBook.shareKey) }
         Reminders.refresh(ctx)
 

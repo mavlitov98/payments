@@ -8,15 +8,24 @@ enum SharedStore {
     static let fallbackGroup = "group.app.payments.widgets"
     static let widgetKind = "PaymentsWidgets"
 
-    /// ID группы берём из профиля подписи: при переподписи его могут заменить
-    static let groupID: String = {
-        if let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+    /// Профиль подписи, с которым установлена сборка
+    private static let profile: [String: Any]? = {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
            let data = try? Data(contentsOf: url),
            let start = data.range(of: Data("<?xml".utf8)),
            let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex),
            let plist = try? PropertyListSerialization.propertyList(
-               from: data.subdata(in: start.lowerBound..<end.upperBound), format: nil) as? [String: Any],
-           let ent = plist["Entitlements"] as? [String: Any],
+               from: data.subdata(in: start.lowerBound..<end.upperBound), format: nil) as? [String: Any]
+        else { return nil }
+        return plist
+    }()
+
+    /// До какого момента iOS разрешает запускать эту сборку (7 дней у бесплатного Apple ID)
+    static var buildExpires: Date? { profile?["ExpirationDate"] as? Date }
+
+    /// ID группы берём из профиля подписи: при переподписи его могут заменить
+    static let groupID: String = {
+        if let ent = profile?["Entitlements"] as? [String: Any],
            let groups = ent["com.apple.security.application-groups"] as? [String],
            let first = groups.first {
             return first

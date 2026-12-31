@@ -5,6 +5,7 @@ import UserNotifications
 enum Reminders {
     static let hourKey = "reminderHour"
     static let defaultRemindKey = "defaultRemindDays"
+    static let buildRemindKey = "buildRemindDays"
 
     /// Час напоминаний (по умолчанию 10)
     static var hour: Int {
@@ -15,6 +16,23 @@ enum Reminders {
     /// За сколько дней напоминать о новых платежах (по умолчанию за 1 день)
     static var defaultRemindDays: Int {
         UserDefaults.standard.object(forKey: defaultRemindKey) as? Int ?? 1
+    }
+
+    /// За сколько дней напоминать, что сборку пора переустановить (-1 — не напоминать)
+    static var buildRemindDays: Int {
+        UserDefaults.standard.object(forKey: buildRemindKey) as? Int ?? 1
+    }
+
+    /// Когда напомнить о сборке: за выбранное число дней и ещё раз в последний день, пока она работает
+    static func buildFires(expires: Date, days: Int, hour: Int, now: Date = .now) -> [Date] {
+        guard days >= 0 else { return [] }
+        let cal = Calendar.current
+        return Set([days, 0]).sorted(by: >).compactMap { back in
+            guard let day = cal.date(byAdding: .day, value: -back, to: cal.startOfDay(for: expires)),
+                  let fire = cal.date(bySettingHour: hour, minute: 0, second: 0, of: day),
+                  fire > now, fire < expires else { return nil }
+            return fire
+        }
     }
 
     static func requestAuthorization() async {
@@ -109,6 +127,19 @@ enum Reminders {
             let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
             center.add(UNNotificationRequest(identifier: "save-\(r.slot.key)", content: content,
                                              trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
+        }
+
+        // Срок подписи: после него приложение не откроется, пока его не переустановить
+        if let expires = SharedStore.buildExpires {
+            for fire in buildFires(expires: expires, days: buildRemindDays, hour: hour) {
+                let content = UNMutableNotificationContent()
+                content.title = "Обнови сборку"
+                content.body = "«Платежи» работают до \(expires.dayMonthTime)"
+                content.sound = .default
+                let comps = cal.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+                center.add(UNNotificationRequest(identifier: "build-\(comps.day ?? 0)", content: content,
+                                                 trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)))
+            }
         }
 
         WidgetSync.update(ctx)
